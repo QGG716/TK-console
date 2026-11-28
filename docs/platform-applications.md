@@ -9,6 +9,32 @@
 >
 > 也就是说，照实填写的话，这个应用很可能过不了审，L1 和 L2 都拿不到。下面的草稿是照实写的，我不建议为了过审把它包装成面向公众的产品。
 
+## M4 实现时核对到的（2026-11-28，官方文档）
+
+M4 写发布代码时又读了一遍官方文档，下面几条和之前的理解不同或是新确认的，代码按这些写：
+
+- **授权方式用“桌面应用”（Login Kit for Desktop）**。操作台跑在本机，桌面应用的回调地址只允许 `localhost` 或 `127.0.0.1`，可以是 `http`，必须带端口，正好合用。桌面应用必须带 PKCE，而且 TikTok 的 `code_challenge` 是 `code_verifier` 的 SHA256 的**十六进制**写法，不是通常的 base64url。
+- **访问令牌只有 2 小时，刷新令牌 180 天**，而且刷新令牌每次刷新都会换一个新的，旧的立即作废。（SPEC 和我原来的印象是 24 小时 / 一年。）
+- **推到收件箱**：`POST /v2/post/publish/inbox/video/init/`，每个令牌每分钟 6 次；24 小时内最多 5 条待处理，超了返回 `spam_risk_too_many_pending_share`。
+- **分片规则**：每片 5–64 MB，最后一片可以到 128 MB；不到 5 MB 的必须整个传；片数是文件大小除以片大小向下取整；按顺序上传。
+- **状态**：`PROCESSING_UPLOAD` → `SEND_TO_USER_INBOX`（到收件箱）→ `PUBLISH_COMPLETE`（使用者从收件箱发出去了）；直发是处理完直接 `PUBLISH_COMPLETE`。
+- **直发的确认页**：官方的 Content Sharing Guidelines 要求显示账号昵称、可见范围不设默认值、互动选项默认不勾、商业内容披露开关及其提示文字、发布前的同意声明、内容预览。M4 的发布确认页逐条照做了。
+- **没核对的**：TikTok Shop Partner Center 的带货视频接口（L3）。应用没有、权限没批，没法核实账号能否授权，所以 L3 没有实现。
+
+## 在沙盒里联调（L1）
+
+不用提交审核就能做，但要你自己建应用：
+
+1. 在 TikTok for Developers 建一个应用，平台选 **Desktop**。
+2. 加上 Login Kit 和 Content Posting API 两个产品，scope 要 `user.info.basic`、`video.upload`（想试直发再加 `video.publish`）。
+3. 在 Login Kit 的配置里登记回调地址，两条都加上：
+   - `http://127.0.0.1:8000/publish/tiktok/callback/`
+   - `http://localhost:8000/publish/tiktok/callback/`
+4. 建一个沙盒，把你自己的测试账号加进去。
+5. 把沙盒的 client key 和 client secret 写进 `.env`，然后照 README 的“发布”一节操作。
+
+沙盒里能不能推到收件箱，官方页面没说清，要实际试一次才知道。试的结果告诉我，不行的话报错信息一起发来。
+
 ## 一、TikTok for Developers 应用
 
 ### 审核表单要填的内容

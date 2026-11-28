@@ -17,7 +17,7 @@ from app.gen import ShotGenerator, get_generator
 from app.llm import LLMClient, get_llm
 from app.mail import Mailer, get_mailer
 from app.sources import VideoSource, get_source
-from app.tiktok import QuotaExceeded, RateLimited, TikTokClient, get_tiktok
+from app.tiktok import PostOptions, QuotaExceeded, RateLimited, TikTokClient, get_tiktok
 
 
 def test_config_selects_fake_implementations(config):
@@ -31,11 +31,15 @@ def test_config_selects_fake_implementations(config):
 def test_unimplemented_real_adapter_says_which_milestone(root):
     path = root / "config/settings.yaml"
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    data["adapters"]["tiktok"] = "official"
+    data["adapters"]["mail"] = "smtp"
     path.write_text(yaml.safe_dump(data, allow_unicode=True), encoding="utf-8")
-    (root / ".env").write_text("TIKTOK_CLIENT_KEY=test-key\nTIKTOK_CLIENT_SECRET=test-secret\n", encoding="utf-8")
-    with pytest.raises(NotImplementedError, match="M4"):
-        get_tiktok(load_config(root=root))
+    (root / ".env").write_text(
+        "SMTP_HOST=smtp.example.com\nSMTP_PORT=587\nSMTP_USER=me\nSMTP_PASSWORD=not-a-real-password\n"
+        "MAIL_FROM=me@example.com\nMAIL_POSTAL_ADDRESS=1 Example St\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(NotImplementedError, match="M5"):
+        get_mailer(load_config(root=root))
 
 
 # ── llm ──
@@ -108,7 +112,12 @@ def test_fake_tiktok_publish_flow(config, tmp_path):
     assert first.status == "processing"
     assert tiktok.get_publish_status("my_account", first.remote_id).status == "inbox"
 
-    post = tiktok.direct_post("my_account", video, title="t", privacy_level="SELF_ONLY", is_aigc=True)
+    info = tiktok.get_creator_info("my_account")
+    assert "SELF_ONLY" in info.privacy_level_options and info.stitch_disabled
+    post = tiktok.direct_post(
+        "my_account", video, title="t", options=PostOptions(privacy_level="SELF_ONLY", is_aigc=True)
+    )
+    assert tiktok.posts[post.remote_id]["is_aigc"] is True
     assert tiktok.get_publish_status("my_account", post.remote_id).status == "published"
     assert tiktok.posts[post.remote_id]["is_aigc"] is True
 

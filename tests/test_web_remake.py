@@ -254,9 +254,11 @@ def test_approve_creates_one_publish_job(client, config, rendered):
         row = session.exec(select(Render).where(Render.project_id == project_id)).one()
         publish = session.exec(select(PublishJob)).all()
         assert row.approved is True and session.get(Project, project_id).status == PROJECT_APPROVED
-        assert [(job.render_id, job.level, job.status, job.scheduled_at) for job in publish] == [
-            (row.id, "L0", "pending", None)
-        ]
+        (job,) = publish
+        assert (job.render_id, job.level, job.status, job.confirmed_at) == (row.id, "L0", "pending", None)
+        # 通过时就排好了发布时刻、备好了发布内容；真正往外发还要在发布队列里确认
+        assert job.scheduled_at is not None and job.details["video"] == "projects/p_0001/renders/render_v1.mp4"
+        assert job.details["product_name"] == "Cat Fountain"
     text = client.get(f"/remake/{project_id}").text
     assert "这一版已通过" in text and "通过，生成发布任务" not in text
     # 通过之后不能再打回

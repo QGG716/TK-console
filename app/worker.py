@@ -19,7 +19,8 @@ import traceback
 from sqlalchemy import Engine, update
 from sqlmodel import Session, select
 
-import app.remake.ingest  # noqa: F401  导入后 asset_ingest 任务才登记
+import app.publish.jobs  # noqa: F401  导入后 publish_push、publish_poll 任务才登记
+import app.remake.ingest  # noqa: F401  asset_ingest 任务
 import app.remake.pipeline  # noqa: F401  remake 任务
 import app.scout.pipeline  # noqa: F401  scout_run、scout_score 任务
 import app.storyboard.pipeline  # noqa: F401  storyboard 任务
@@ -136,6 +137,7 @@ def main() -> None:
     # 每日选片：错过的那次先补上，再按洛杉矶时间定时
     schedule.catch_up(engine, config)
     scheduler = schedule.start_scheduler(engine, config)
+    app.publish.jobs.add_to_scheduler(scheduler, engine, config)  # 发布队列：到点推送、轮询结果
     upcoming = schedule.next_run(utcnow(), config.persona)
     log.info("下一次选片：%s（%s）", upcoming.strftime("%Y-%m-%d %H:%M"), config.persona.timezone)
 

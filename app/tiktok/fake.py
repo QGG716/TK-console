@@ -10,7 +10,15 @@ from __future__ import annotations
 from itertools import count
 from pathlib import Path
 
-from .base import AffiliateCreator, InviteQuota, PublishResult, QuotaExceeded, TikTokClient
+from .base import (
+    AffiliateCreator,
+    CreatorPostInfo,
+    InviteQuota,
+    PostOptions,
+    PublishResult,
+    QuotaExceeded,
+    TikTokClient,
+)
 
 
 class FakeTikTok(TikTokClient):
@@ -43,12 +51,18 @@ class FakeTikTok(TikTokClient):
     def upload_to_inbox(self, account: str, video_path: Path) -> PublishResult:
         return self._submit("inbox", "inbox", account, video_path)
 
-    def direct_post(
-        self, account: str, video_path: Path, *, title: str, privacy_level: str, is_aigc: bool
-    ) -> PublishResult:
-        return self._submit(
-            "post", "published", account, video_path, title=title, privacy_level=privacy_level, is_aigc=is_aigc
+    def get_creator_info(self, account: str) -> CreatorPostInfo:
+        self._maybe_fail()
+        return CreatorPostInfo(
+            username=account,
+            nickname=f"{account}（假账号）",
+            privacy_level_options=["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "SELF_ONLY"],
+            stitch_disabled=True,
+            max_video_post_duration_sec=600,
         )
+
+    def direct_post(self, account: str, video_path: Path, *, title: str, options: PostOptions) -> PublishResult:
+        return self._submit("post", "published", account, video_path, title=title, **options.model_dump())
 
     def post_shoppable(
         self, account: str, video_path: Path, *, title: str, product_id: str, is_aigc: bool
@@ -61,6 +75,11 @@ class FakeTikTok(TikTokClient):
         self._maybe_fail()
         post = self.posts.get(remote_id)
         if post is None:
+            # 进程重启后内存里的记录没了：按编号的写法认出它是哪种发布，直接给最终状态
+            if remote_id.startswith("fake-inbox-"):
+                return PublishResult(remote_id=remote_id, status="inbox")
+            if remote_id.startswith(("fake-post-", "fake-shop-")):
+                return PublishResult(remote_id=remote_id, status="published")
             return PublishResult(remote_id=remote_id, status="failed", detail="查不到这条发布任务")
         post["status"] = post["final"]
         return PublishResult(remote_id=remote_id, status=post["status"])

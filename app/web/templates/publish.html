@@ -1,0 +1,172 @@
+{% extends "base.html" %}
+{% block title %}发布队列{% endblock %}
+{% block head %}{% if busy %}{% include "partials/autorefresh.html" %}{% endif %}{% endblock %}
+{% macro card(r) %}
+{% set job = r.job %}{% set d = r.d %}
+<article class="panel pub" id="j{{ job.id }}">
+  {% if d.video %}<video class="pub-video" src="/media/{{ d.video }}" controls preload="metadata"></video>{% else %}<div class="pub-video player-empty">没有成片</div>{% endif %}
+  <div class="pub-body">
+    <header>
+      <h3>{{ d.product_name or "发布任务" }}{% if d.project_id %} <a class="small" href="/remake/{{ d.project_id }}?r={{ d.render_version }}#review">第 {{ d.render_version }} 版成片</a>{% endif %}</h3>
+      <span class="tag tag-on">{{ r.level }} {{ level_names[r.level] }}</span>
+      {% if d.is_aigc %}<span class="tag tag-ai">含 AI 镜头</span>{% endif %}
+    </header>
+    <p class="pub-caption">{{ r.caption or "（没有文案）" }}</p>
+    <p class="fav-meta">
+      账号：{{ job.account or "没有指定" }}
+      {% if job.status == "pending" %} · 排在 {{ r.when_la or "（还没排）" }}（洛杉矶时间）{% if job.scheduled_at %}，本机时间 {{ job.scheduled_at | localtime }}{% endif %}{% endif %}
+      {% if r.pushed_la %} · {{ "写到 outbox" if job.level == "L0" else "推送" }}于 {{ r.pushed_la }}（洛杉矶时间）{% endif %}
+      {% if d.attempts and job.level != "L0" %} · 试了 {{ d.attempts }} 次{% endif %}
+    </p>
+    {% if job.error %}<p class="error">{{ job.error }}</p>{% endif %}
+    {% if d.note and not (job.error and job.status == "failed") %}<p class="muted small">{{ d.note }}</p>{% endif %}
+
+    {% if r.group == "todo" %}
+      <footer class="fav-actions">
+        {% if accounts %}
+        <form action="/publish/{{ job.id }}/account" method="post">
+          <label class="inline">账号
+            <select name="account">
+              <option value="">不指定（手动发）</option>
+              {% for name in accounts %}<option value="{{ name }}" {% if name == job.account %}selected{% endif %}>{{ name }}</option>{% endfor %}
+            </select>
+          </label>
+          <button class="button button-quiet" type="submit">换账号</button>
+        </form>
+        {% endif %}
+        <form action="/publish/{{ job.id }}/confirm" method="post">
+          {% if r.level == "L3" %}
+          <label class="inline">商品编号 <input type="text" name="product_id" required></label>
+          {% endif %}
+          {% if r.level in ("L1", "L3") %}
+          <label class="check"><input type="checkbox" name="send_now" value="1"> 不等排的时间，现在就发</label>
+          {% endif %}
+          <button class="button" type="submit">
+            {%- if r.level == "L0" %}确认，把材料写到 outbox
+            {%- elif r.level == "L1" %}确认，到点推到收件箱
+            {%- elif r.level == "L2" %}去发布确认页
+            {%- else %}确认，到点带商品发布{% endif -%}
+          </button>
+        </form>
+      </footer>
+      <p class="hint">
+        {%- if r.level == "L0" %}不会往 TikTok 发任何东西：只是把成片、文案和发布说明放进 <code>data/outbox/</code>，你自己在 App 里发。
+        {%- elif r.level == "L1" %}确认后，到排的时间会把成片推到账号的收件箱（草稿），不会公开发布；之后你在 App 里点通知，选音乐、挂商品再发。
+        {%- elif r.level == "L2" %}公开直发要先选谁可以看、要不要披露商业内容，并勾选同意声明。直发不能挂商品。
+        {%- else %}确认后，到排的时间会带着商品直接发布。{% endif -%}
+      </p>
+
+    {% elif r.group == "confirmed" %}
+      <footer class="fav-actions">
+        <span class="pill pill-running">已确认，{{ "马上发" if r.due else "等到点" }}</span>
+        <form action="/publish/{{ job.id }}/unconfirm" method="post"><button class="button button-quiet" type="submit">撤回确认</button></form>
+      </footer>
+
+    {% elif r.group == "pushed" %}
+      {% if job.level == "L0" %}
+      <p>材料在 <code>data/{{ d.outbox }}</code>：<code>video.mp4</code>、<code>caption.txt</code>、<code>发布说明.md</code>。</p>
+      <ol class="plain">
+        <li>在 TikTok App 里上传 <code>video.mp4</code>，文案贴 <code>caption.txt</code> 里的整段。</li>
+        <li>选一段音乐，挂上商品{% if d.product_name %}（{{ d.product_name }}）{% endif %}。</li>
+        {% if d.is_aigc %}<li><strong>打开“AI 生成内容”标注</strong>：这条成片里有 AI 生成的镜头。</li>{% endif %}
+      </ol>
+      <footer class="fav-actions">
+        <form action="/publish/{{ job.id }}/done" method="post"><button class="button" type="submit">已手动发布</button></form>
+      </footer>
+      {% elif job.level == "L1" %}
+        {% if d.remote_status == "inbox" %}
+        <p>成片已经在 <strong>{{ job.account }}</strong> 的收件箱里。要在 App 里完成的事：</p>
+        <ol class="plain">
+          <li>打开 TikTok，点收件箱里的那条通知，进入编辑。</li>
+          <li>文案贴这一段：<code>{{ r.caption }}</code></li>
+          <li>选一段音乐，挂上商品{% if d.product_name %}（{{ d.product_name }}）{% endif %}。</li>
+          {% if d.is_aigc %}<li><strong>打开“AI 生成内容”标注</strong>：这条成片里有 AI 生成的镜头。</li>{% endif %}
+          <li>发布。</li>
+        </ol>
+        <footer class="fav-actions">
+          <form action="/publish/{{ job.id }}/done" method="post"><button class="button" type="submit">已在 App 里发布</button></form>
+          <span class="muted small">发了之后系统过一阵也能自己查到。</span>
+        </footer>
+        {% else %}
+        <p><span class="pill pill-running">平台处理中</span> <span class="muted small">处理完会出现在账号的收件箱里。</span></p>
+        {% endif %}
+      {% else %}
+        <p><span class="pill pill-running">平台处理中</span> <span class="muted small">发布后平台还要处理几分钟，才会出现在账号主页上。</span></p>
+      {% endif %}
+
+    {% elif r.group == "failed" %}
+      <footer class="fav-actions">
+        <form action="/publish/{{ job.id }}/retry" method="post"><button class="button" type="submit">重试</button></form>
+        <span class="muted small">重试会尽快再发一次这同一条。</span>
+      </footer>
+    {% endif %}
+  </div>
+</article>
+{% endmacro %}
+{% block content %}
+<h1>发布队列</h1>
+<p class="lead">审过的成片在这里排期、确认、发布。每个账号每天最多 {{ publish.daily_limit }} 条，排在洛杉矶时间 {{ publish.window.start }}–{{ publish.window.end }}（<a href="/settings#publish">在设置里改</a>）。<strong>你不点确认，任何东西都不会发出去。</strong></p>
+
+{% if error or notice %}
+<div class="flash">
+  {% if error %}<p class="alert" role="alert">{{ error }}</p>{% endif %}
+  {% if notice %}<p class="notice notice-ok" role="status">{{ notice }}</p>{% endif %}
+</div>
+{% endif %}
+{% if tiktok_is_fake %}
+<p class="notice">现在用的是假的 TikTok 客户端：草稿箱和直发只是在本机走一遍流程，什么都不会真的发到 TikTok。手动发布（L0）不受影响，是真的可以用的。</p>
+{% endif %}
+
+{% if not total %}
+<p class="empty">队列是空的。在<a href="/remake">翻拍工作台</a>把一版成片点“通过”，它就会出现在这里。</p>
+{% endif %}
+
+{% if groups.failed %}
+<section aria-labelledby="failed-heading">
+  <h2 id="failed-heading">失败 <small>{{ groups.failed | length }} 条，需要你看一下</small></h2>
+  {% for r in groups.failed %}{{ card(r) }}{% endfor %}
+</section>
+{% endif %}
+
+{% if groups.todo %}
+<section aria-labelledby="todo-heading">
+  <h2 id="todo-heading">待你确认 <small>{{ groups.todo | length }} 条</small></h2>
+  {% for r in groups.todo %}{{ card(r) }}{% endfor %}
+</section>
+{% endif %}
+
+{% if groups.pushed %}
+<section aria-labelledby="pushed-heading">
+  <h2 id="pushed-heading">已推送 <small>{{ groups.pushed | length }} 条，等你在 App 里发或等平台处理</small></h2>
+  {% for r in groups.pushed %}{{ card(r) }}{% endfor %}
+</section>
+{% endif %}
+
+{% if groups.confirmed %}
+<section aria-labelledby="confirmed-heading">
+  <h2 id="confirmed-heading">已确认，等发布时间 <small>{{ groups.confirmed | length }} 条</small></h2>
+  <p class="hint">到点由后台任务进程发出，它要开着。</p>
+  {% for r in groups.confirmed %}{{ card(r) }}{% endfor %}
+</section>
+{% endif %}
+
+{% if published %}
+<section aria-labelledby="published-heading">
+  <h2 id="published-heading">已发布 <small>最近 {{ published | length }} 条</small></h2>
+  <table>
+    <thead><tr><th>成片</th><th>文案</th><th>账号</th><th>级别</th><th>发布于（本机时间）</th></tr></thead>
+    <tbody>
+      {% for r in published %}
+      <tr id="j{{ r.job.id }}">
+        <td>{{ r.d.product_name }}{% if r.d.project_id %} <a class="small" href="/remake/{{ r.d.project_id }}?r={{ r.d.render_version }}#review">第 {{ r.d.render_version }} 版</a>{% endif %}</td>
+        <td>{{ r.caption }}</td>
+        <td>{{ r.job.account or "—" }}</td>
+        <td>{{ r.job.level }}</td>
+        <td>{{ r.job.updated_at | localtime }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+{% endblock %}

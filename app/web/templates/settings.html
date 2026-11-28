@@ -2,7 +2,14 @@
 {% block title %}设置{% endblock %}
 {% block content %}
 <h1>设置</h1>
-<p class="lead">当前生效的配置，只读。现在要改的话直接改文件再重启；发布级别、每日上限、发布时段的在线修改在 M4 做。</p>
+<p class="lead">当前生效的配置。“发布”一节可以直接在这里改；其余的改文件后重启两个进程。</p>
+
+{% if error or notice %}
+<div class="flash">
+  {% if error %}<p class="alert" role="alert">{{ error }}</p>{% endif %}
+  {% if notice %}<p class="notice notice-ok" role="status">{{ notice }}</p>{% endif %}
+</div>
+{% endif %}
 
 <section>
   <h2>适配层 <small>config/settings.yaml</small></h2>
@@ -34,27 +41,85 @@
       <tr><th>质检：成片时长</th><td>{{ "%g"|format(settings.remake.duration_min_sec) }}–{{ "%g"|format(settings.remake.duration_max_sec) }} 秒</td></tr>
       <tr><th>成片响度</th><td>{{ "%g"|format(settings.remake.loudness_lufs) }} LUFS</td></tr>
       <tr><th>字幕安全区（上 / 下 / 左 / 右）</th><td>{{ settings.remake.safe_margin.top }} / {{ settings.remake.safe_margin.bottom }} / {{ settings.remake.safe_margin.left }} / {{ settings.remake.safe_margin.right }} 像素</td></tr>
-      <tr><th>每账号每日发布上限</th><td>{{ settings.publish.daily_limit }} 条</td></tr>
-      <tr><th>发布时段（洛杉矶时间）</th><td>{{ settings.publish.window.start }} – {{ settings.publish.window.end }}</td></tr>
       <tr><th>建连冷却</th><td>{{ settings.outreach.cooldown_days }} 天</td></tr>
     </tbody>
   </table>
 </section>
 
-<section>
-  <h2>发布账号 <small>config/settings.yaml</small></h2>
-  {% if settings.publish.accounts %}
-  <table>
-    <thead><tr><th>账号</th><th>发布级别</th></tr></thead>
-    <tbody>
-      {% for account in settings.publish.accounts %}
-      <tr><td>{{ account.name }}</td><td>{{ account.level }}</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  {% else %}
-  <p class="empty">还没有配置发布账号。</p>
+<section id="publish" aria-labelledby="publish-heading">
+  <h2 id="publish-heading">发布 <small>可以在这里改，保存后写回 config/settings.yaml，不用重启</small></h2>
+  {% if tiktok_is_fake %}
+  <p class="notice">现在用的是假的 TikTok 客户端：“连接”只是在本机记一个假授权，用来把草稿箱和直发的流程走一遍，什么都不会真的发出去。</p>
   {% endif %}
+
+  <form class="panel stack" action="/settings/publish" method="post">
+    <div class="filters">
+      <label>每个账号每天最多发几条
+        <input type="number" name="daily_limit" min="0" max="30" value="{{ publish.daily_limit }}" required>
+      </label>
+      <label>发布时段开始 <span class="muted">（洛杉矶时间）</span>
+        <input type="time" name="start" value="{{ publish.window.start }}" required>
+      </label>
+      <label>发布时段结束
+        <input type="time" name="end" value="{{ publish.window.end }}" required>
+      </label>
+    </div>
+    {% if accounts %}
+    <table>
+      <thead><tr><th>账号</th><th>发布级别</th><th>现在最高能用到</th><th>TikTok 连接</th></tr></thead>
+      <tbody>
+        {% for a in accounts %}
+        <tr>
+          <td>{{ a.name }}</td>
+          <td>
+            <select name="level.{{ a.name }}" aria-label="{{ a.name }} 的发布级别">
+              {% for level, name in level_names.items() %}
+              <option value="{{ level }}" {% if level == a.level %}selected{% endif %} {% if levels.index(level) > levels.index(a.max_level) %}disabled{% endif %}>{{ level }} {{ name }}</option>
+              {% endfor %}
+            </select>
+            {% if a.effective != a.level %}<div class="error small">定的是 {{ a.level }}，但现在只能按 {{ a.effective }} 发</div>{% endif %}
+          </td>
+          <td>{{ a.max_level }} {{ level_names[a.max_level] }}</td>
+          <td>
+            {% if a.connected %}已连接 <span class="muted small">权限：{{ a.scopes | join("、") }}；授权到 {{ a.valid_until }}</span>
+            {% elif a.stale %}<span class="error">授权失效了，要重新连接</span>
+            {% else %}<span class="muted">没有连接</span>{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+    <div><button class="button" type="submit">保存发布设置</button></div>
+  </form>
+
+  {% for a in accounts %}
+  <div class="panel block account-ops">
+    <strong>{{ a.name }}</strong>
+    <form class="toolbar" action="/publish/tiktok/connect" method="post">
+      <input type="hidden" name="account" value="{{ a.name }}">
+      <label class="check"><input type="checkbox" name="direct" value="1"> 同时要公开直发的权限（video.publish）</label>
+      {% if tiktok_is_fake %}<label class="check"><input type="checkbox" name="shop" value="1"> 同时演示带货直发</label>{% endif %}
+      <button class="button button-quiet" type="submit">{{ "重新连接" if a.connected or a.stale else "连接 TikTok" }}</button>
+    </form>
+    {% if a.connected or a.stale %}
+    <form action="/publish/tiktok/disconnect" method="post"><input type="hidden" name="account" value="{{ a.name }}"><button class="button button-quiet" type="submit">断开</button></form>
+    {% endif %}
+    <form action="/settings/accounts/remove" method="post" onsubmit="return confirm('删除账号 {{ a.name }}？')"><input type="hidden" name="name" value="{{ a.name }}"><button class="button button-quiet" type="submit">删除账号</button></form>
+  </div>
+  {% endfor %}
+
+  <form class="panel block import-form" action="/settings/accounts/add" method="post">
+    <label class="grow">添加一个发布账号 <span class="muted">（起个自己认得的名字：字母、数字、点、横线、下划线）</span>
+      <input type="text" name="name" maxlength="40" pattern="[\w.\-]+" required>
+    </label>
+    <button class="button button-quiet" type="submit">添加</button>
+  </form>
+  <p class="hint">
+    四个级别：L0 手动（材料写到 <code>data/outbox/</code>，你自己发，不需要连接）；L1 草稿箱（推到账号收件箱，需要 video.upload 权限）；
+    L2 公开直发（需要 video.publish 权限，应用没过审时只能发仅自己可见）；L3 带货直发（还没有接）。
+    没有任何账号时，所有成片都按 L0 处理。
+  </p>
 </section>
 
 <section>

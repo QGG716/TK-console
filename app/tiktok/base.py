@@ -34,11 +34,39 @@ class QuotaExceeded(TikTokError):
     """联盟邀约配额用完。"""
 
 
+class PostCapReached(TikTokError):
+    """平台对这个账号的发布数量上限到了（收件箱里待处理的太多，或当天直发太多）。过一阵再试。"""
+
+
 class PublishResult(BaseModel):
     remote_id: str  # 平台返回的 publish_id
     # processing 平台处理中；inbox 已到账号收件箱，等我在 App 里发；published 已发布；failed 失败
     status: Literal["processing", "inbox", "published", "failed"]
     detail: str = ""
+
+
+class PostOptions(BaseModel):
+    """Direct Post 时由使用者在确认页上选的内容。字段含义见官方的 Content Sharing Guidelines。"""
+
+    privacy_level: str  # 必须是 CreatorPostInfo.privacy_level_options 里的一个，由使用者自己选
+    allow_comment: bool = False
+    allow_duet: bool = False
+    allow_stitch: bool = False
+    brand_organic: bool = False  # 推广自己的生意（Your brand）
+    brand_content: bool = False  # 给第三方做的付费推广（Branded content）
+    is_aigc: bool = False  # 含 AI 生成内容
+
+
+class CreatorPostInfo(BaseModel):
+    """发布确认页要显示的账号信息和这个账号当前允许的选项。"""
+
+    username: str
+    nickname: str
+    privacy_level_options: list[str]
+    comment_disabled: bool = False
+    duet_disabled: bool = False
+    stitch_disabled: bool = False
+    max_video_post_duration_sec: int | None = None
 
 
 class AffiliateCreator(BaseModel):
@@ -60,9 +88,11 @@ class TikTokClient(ABC):
         """L1：把成片推到账号收件箱。"""
 
     @abstractmethod
-    def direct_post(
-        self, account: str, video_path: Path, *, title: str, privacy_level: str, is_aigc: bool
-    ) -> PublishResult:
+    def get_creator_info(self, account: str) -> CreatorPostInfo:
+        """L2 的发布确认页用：账号昵称，以及这个账号现在能选哪些可见范围、哪些互动被关了。"""
+
+    @abstractmethod
+    def direct_post(self, account: str, video_path: Path, *, title: str, options: PostOptions) -> PublishResult:
         """L2：Direct Post 直接发布，不能挂商品。"""
 
     @abstractmethod

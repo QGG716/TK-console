@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block title %}发布确认{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="/publish">发布队列</a> / 发布确认</p>
+<h1>发布到 TikTok</h1>
+
+{% if tiktok_is_fake %}
+<p class="notice">现在用的是假的 TikTok 客户端：这一页照真实流程走，但什么都不会真的发出去。</p>
+{% endif %}
+{% for message in errors or [] %}<p class="alert" role="alert">{{ message }}</p>{% endfor %}
+
+{% if not info %}
+<p class="alert" role="alert">现在不能发布：{{ problem or "查不到账号信息" }}。稍后再试。</p>
+<p><a class="button button-quiet" href="/publish#j{{ job.id }}">回发布队列</a></p>
+{% elif too_long %}
+<p class="alert" role="alert">这条成片 {{ "%.0f"|format(duration) }} 秒，超过了这个账号允许的最长时长（{{ info.max_video_post_duration_sec }} 秒），不能发布。</p>
+<p><a class="button button-quiet" href="/publish#j{{ job.id }}">回发布队列</a></p>
+{% else %}
+<div class="review">
+  <div class="review-side">
+    {# 要发的内容的预览 #}
+    <video class="player player-large" src="/media/{{ d.video }}" controls preload="metadata"></video>
+  </div>
+  <form class="panel stack" id="post-form" action="/publish/{{ job.id }}/confirm-post" method="post">
+    <p>发布到账号 <strong>{{ info.nickname }}</strong> <span class="muted">@{{ info.username }}</span> · 排在 {{ when_la }}（洛杉矶时间）</p>
+
+    <label>文案 <span class="muted">（可以改{% if d.hashtags %}；发布时后面会接上话题标签 {% for tag in d.hashtags %}#{{ tag }}{{ " " if not loop.last }}{% endfor %}{% endif %}）</span>
+      <textarea name="title" rows="3" maxlength="2000">{{ form.get("title", d.title) }}</textarea>
+    </label>
+
+    <label>谁可以看这条视频
+      <select name="privacy_level" id="privacy" required>
+        <option value="" disabled {% if not form.get("privacy_level") %}selected{% endif %}>请选择</option>
+        {% for option in info.privacy_level_options %}
+        <option value="{{ option }}" {% if form.get("privacy_level") == option %}selected{% endif %}>{{ privacy_names.get(option, option) }}</option>
+        {% endfor %}
+      </select>
+    </label>
+
+    <fieldset>
+      <legend>允许别人</legend>
+      <label class="check"><input type="checkbox" name="allow_comment" {% if info.comment_disabled %}disabled{% elif form.get("allow_comment") %}checked{% endif %}> 评论{% if info.comment_disabled %} <span class="muted">（这个账号关了）</span>{% endif %}</label>
+      <label class="check"><input type="checkbox" name="allow_duet" {% if info.duet_disabled %}disabled{% elif form.get("allow_duet") %}checked{% endif %}> 合拍（Duet）{% if info.duet_disabled %} <span class="muted">（这个账号关了）</span>{% endif %}</label>
+      <label class="check"><input type="checkbox" name="allow_stitch" {% if info.stitch_disabled %}disabled{% elif form.get("allow_stitch") %}checked{% endif %}> 拼接（Stitch）{% if info.stitch_disabled %} <span class="muted">（这个账号关了）</span>{% endif %}</label>
+    </fieldset>
+
+    <fieldset>
+      <legend>商业内容披露</legend>
+      <label class="check"><input type="checkbox" name="commercial" id="commercial" {% if form.get("commercial") %}checked{% endif %}> 这条内容在推广你自己、某个品牌、产品或服务</label>
+      <div id="commercial-options" class="stack" hidden>
+        <label class="check"><input type="checkbox" name="brand_organic" id="brand_organic" {% if form.get("brand_organic") %}checked{% endif %}> 你自己的品牌（Your brand）：推广你自己或你自己的生意</label>
+        <label class="check" id="brand_content_label"><input type="checkbox" name="brand_content" id="brand_content" {% if form.get("brand_content") %}checked{% endif %}> 品牌合作（Branded content）：替别的品牌或第三方推广</label>
+        <p class="hint" id="label-note"></p>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>AI 生成内容</legend>
+      {% if d.is_aigc %}
+      <label class="check"><input type="checkbox" checked disabled> 标注为 AI 生成内容 <span class="muted">（这条成片里有 AI 生成的镜头，必须标注）</span></label>
+      {% else %}
+      <label class="check"><input type="checkbox" name="is_aigc" {% if form.get("is_aigc") %}checked{% endif %}> 标注为 AI 生成内容</label>
+      {% endif %}
+    </fieldset>
+
+    <label class="check"><input type="checkbox" name="send_now" value="1" {% if form.get("send_now") %}checked{% endif %}> 不等排的时间，现在就发</label>
+
+    <label class="check"><input type="checkbox" name="consent" id="consent" required>
+      <span id="declaration">By posting, you agree to TikTok's Music Usage Confirmation.</span>
+    </label>
+
+    <div class="toolbar">
+      <button class="button" type="submit" id="submit">发布到 TikTok</button>
+      <a class="button button-quiet" href="/publish#j{{ job.id }}">先不发</a>
+    </div>
+    <p class="hint">发布后平台还要处理几分钟，才会出现在账号主页上；结果会显示在发布队列里。直发不能挂商品，也不能选音乐。</p>
+  </form>
+</div>
+
+<script>
+  // 按官方的内容分享指南：披露开关打开时至少选一项；品牌合作不能仅自己可见；声明文字随选项变化
+  const el = (id) => document.getElementById(id);
+  function refresh() {
+    const on = el("commercial").checked;
+    el("commercial-options").hidden = !on;
+    const organic = on && el("brand_organic").checked;
+    const content = on && el("brand_content").checked;
+    const privateOnly = el("privacy").value === "SELF_ONLY";
+
+    el("brand_content").disabled = privateOnly;
+    el("brand_content_label").title = privateOnly ? "Branded content visibility cannot be set to private." : "";
+    if (privateOnly) el("brand_content").checked = false;
+    for (const option of el("privacy").options) {
+      if (option.value === "SELF_ONLY") {
+        option.disabled = content;
+        option.title = content ? "Branded content visibility cannot be set to private." : "";
+      }
+    }
+
+    const branded = on && el("brand_content").checked;
+    el("label-note").textContent = branded
+      ? "Your video will be labeled as 'Paid partnership'"
+      : organic ? "Your video will be labeled as 'Promotional content'" : "";
+    el("declaration").textContent = branded
+      ? "By posting, you agree to TikTok's Branded Content Policy and Music Usage Confirmation."
+      : "By posting, you agree to TikTok's Music Usage Confirmation.";
+
+    const incomplete = on && !organic && !branded;
+    el("submit").disabled = incomplete;
+    el("submit").title = incomplete ? "You need to indicate if your content promotes yourself, a third party, or both." : "";
+  }
+  el("post-form").addEventListener("input", refresh);
+  refresh();
+</script>
+{% endif %}
+{% endblock %}

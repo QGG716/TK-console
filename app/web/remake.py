@@ -29,6 +29,7 @@ from app.db.models import (
     Storyboard,
     Video,
 )
+from app.publish import service as publish_service
 from app.remake import store
 from app.remake.copy import copy_overlap, reference_text
 from app.remake.gaps import check_gates, reshoot_markdown
@@ -457,9 +458,13 @@ def remake_approve(request: Request, project_id: int, version: int, override: st
         session.add(row)
         project.status = PROJECT_APPROVED
         session.add(project)
-        # 通过就生成一条发布任务。发布级别、账号和排期由发布队列决定，这里先按手动发布（L0）占位。
+        # 通过就生成一条发布任务，并排一个发布时刻。
         if session.exec(select(PublishJob).where(PublishJob.render_id == row.id)).first() is None:
-            session.add(PublishJob(render_id=row.id, level="L0", status=PUBLISH_PENDING))
+            publish = PublishJob(render_id=row.id, level="L0", status=PUBLISH_PENDING)
+            session.add(publish)
+            session.commit()
+            # 补上发布内容、账号和发布时刻；真正往外发还要在发布队列里逐条确认
+            publish_service.prepare(session, request.app.state.config, publish)
         session.commit()
     return RedirectResponse(
         _url(project_id, "review", r=version, notice=f"第 {version} 版已通过，已生成发布任务。"), status_code=303

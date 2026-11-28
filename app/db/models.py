@@ -145,6 +145,9 @@ class PublishJob(SQLModel, table=True):
     status: str = Field(default=PUBLISH_PENDING, index=True)
     remote_id: str | None = None
     error: str | None = None
+    confirmed_at: datetime | None = None  # 我在操作台确认这一条可以发的时刻；没确认的不会往外发
+    # 标题、话题标签、商品、是否含 AI 镜头、尝试次数、平台状态等，结构见 app/publish/service.py
+    details: dict[str, Any] | None = Field(default=None, sa_column=Column(JSON))
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
 

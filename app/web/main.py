@@ -19,9 +19,11 @@ from app import jobs
 from app.config import REQUIRED_SECRETS, AppConfig, load_config
 from app.db import init_db, make_engine
 from app.db.models import JOB_DONE, JOB_FAILED, JOB_QUEUED, JOB_RUNNING, Job, utcnow
+from app.publish import service as publish_service
+from app.publish import settings as publish_settings
 from app.scout import schedule
 from app.scout import store as scout_store
-from app.web import favorites, remake, storyboards
+from app.web import favorites, publish, remake, storyboards
 
 WEB_DIR = Path(__file__).resolve().parent
 
@@ -37,7 +39,6 @@ NAV = [
 
 # 还没做出来的页面：(路径, 名称, 页面上的一句说明, 在哪个里程碑做出来)
 PAGES = [
-    ("publish", "发布队列", "审过的成片在这里排期、发布、回写状态。", "M4"),
     ("creators", "达人库", "看中的创作者在这里建档、选渠道、确认后发起建连。", "M5"),
 ]
 
@@ -103,6 +104,7 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
 
     app.state.templates = templates
     app.include_router(favorites.router)
+    app.include_router(publish.router)
     app.include_router(storyboards.router)
     app.include_router(remake.router)
 
@@ -151,7 +153,7 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
         app.get(f"/{slug}", response_class=HTMLResponse)(make_placeholder(slug, name, blurb, milestone))
 
     @app.get("/settings", response_class=HTMLResponse)
-    def settings_page(request: Request):
+    def settings_page(request: Request, error: str = "", notice: str = ""):
         settings = config.settings
         adapters = []
         for layer, impl in settings.adapters.model_dump().items():
@@ -170,6 +172,13 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
                 "adapters": adapters,
                 "secrets_set": secrets_set,
                 "qc_rules": config.qc_rules.rules,
+                "publish": publish_settings.current(config),
+                "accounts": publish.account_rows(config),
+                "levels": list(publish_service.LEVELS),
+                "level_names": publish_service.LEVEL_NAMES,
+                "tiktok_is_fake": settings.adapters.tiktok == "fake",
+                "error": error,
+                "notice": notice,
             },
         )
 

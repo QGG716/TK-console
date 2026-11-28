@@ -47,7 +47,10 @@ uv run pytest tests/test_worker.py -k retried   # 跑单个测试
 | `app/scout/` | mmu 选片（已实现）：`filter` 粗筛 → `classify` 分类 → `score` 打分，由 `pipeline.py` 串成 `scout_run` 任务（另有单条打分的 `scout_score`）；`store.py` 管入库、纠正记录、打分缓存、inbox 配对；`schedule.py` 是每天的定时和补跑 |
 | `app/web/favorites.py` | 收藏夹页的路由 |
 | `app/sources/` | 候选视频数据：`fake`、`manual`（读 inbox 里的 CSV）；`download.py` / `auto_download.py` 是参考视频的自动下载，默认不加载 |
-| `app/{publish,creators}/` | 其余业务模块，M4、M5 实现 |
+| `app/publish/` | 发布（已实现）：`service.py` 是发布队列的全部规则（排期、确认、推送、轮询、重试），`slots.py` 算发布时刻，`outbox.py` 写 L0 的材料，`settings.py` 读写发布设置，`jobs.py` 是两个后台任务和定时 |
+| `app/tiktok/` | TikTok 官方接口：`official.py`（Content Posting API）、`oauth.py`（授权）、`tokens.py`（令牌存取）、`fake.py` |
+| `app/web/publish.py` | 发布队列页、L2 发布确认页、设置页里的发布设置与账号授权 |
+| `app/creators/` | 达人库与建连，M5 实现 |
 | `config/`、`personas/` | 使用者会自己改的配置 |
 | `data/` | 运行数据，不进版本库，启动时自动建子目录 |
 | `tests/` | pytest；测试视频用 ffmpeg 现场合成 |
@@ -71,6 +74,12 @@ uv run pytest tests/test_worker.py -k retried   # 跑单个测试
 - **scout_reviews.breakdown 的结构**见 `app/scout/store.py` 开头：五项分数在 `scores` 里，另外记了来源、哪一轮、收藏时的分类。
 - **数据源没给的字段保持 None**，粗筛和分类都把 None 当“不知道”，不当作 0，也不猜。接供应商时照 `docs/data-vendors.md` 核对字段，缺的列出来告诉使用者。
 - **假模型的演示回答**：某个结构在占位值下走不出结果时（比如打分全 0），在业务模块里往 `app.llm.fake.DEFAULT_RESPONDERS` 登记一个，文字里标明“（假）”。
+- **没确认的不发**：往 TikTok 发东西的唯一入口是 `publish.service.push`，它只处理 `confirmed_at` 有值的任务。新加任何对外发送的路径，都要先有使用者在页面上的逐条确认，并写测试证明没确认时什么都没发。
+- **发布设置每次用到都重新读**：用 `publish.settings.current(config)`，不要用启动时的 `config.settings.publish`（设置页会改它，而操作台和 worker 是两个进程）。
+- **publish_jobs.details 是 JSON 列**：改它要整个换成新字典（`service._update`），原地改数据库不会存。结构见 `app/publish/service.py` 开头。
+- **发布的时间**：排期、每日上限都按洛杉矶日期算（`publish.slots`）。
+- **令牌**：TikTok 授权后的令牌存在 `data/tiktok_tokens.json`，不进日志、不显示在页面上；刷新令牌每次刷新都会换，刷新后必须立刻存。
+- **平台接口的写法以官方文档为准**，核对日期和要点记在 `docs/platform-applications.md`。改 `app/tiktok/official.py` 前先重新看一眼文档有没有变。
 - **静态文件**：模板里引用时带 `?v={{ static_version }}`，否则改了样式浏览器还会用缓存里的旧版本。
 - **操作台只监听 127.0.0.1**，没有登录。
 - 换技术栈、偏离 SPEC、或官方文档与 SPEC 不一致且影响设计时，先停下来问使用者。
