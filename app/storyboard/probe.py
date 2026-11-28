@@ -29,9 +29,10 @@ class VideoMeta(BaseModel):
     video_codec: str
 
 
-def run_ffmpeg(cmd: list[str], what: str) -> subprocess.CompletedProcess:
+def run_ffmpeg(cmd: list[str], what: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
+    """跑一条 ffmpeg / ffprobe 命令。cwd 用于滤镜参数里要写相对文件名的场合（省去路径转义）。"""
     try:
-        return subprocess.run(cmd, check=True, capture_output=True, text=True)
+        return subprocess.run(cmd, check=True, capture_output=True, text=True, cwd=cwd)
     except FileNotFoundError as exc:
         raise VideoError(f"找不到 {cmd[0]}，请先安装 ffmpeg") from exc
     except subprocess.CalledProcessError as exc:

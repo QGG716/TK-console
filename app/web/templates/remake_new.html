@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}新建翻拍项目{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="/remake">翻拍工作台</a> / 新建</p>
+<h1>新建翻拍项目</h1>
+<p class="lead">
+  参考分镜：<a href="/storyboards/{{ storyboard.video_id }}?v={{ storyboard.version }}">{{ video.caption or ref }}</a>
+  第 {{ storyboard.version }} 版 · {{ doc.shot_count }} 个镜头 · {{ "%.1f"|format(doc.duration) }} 秒 · 其中 {{ product_shots }} 个镜头有产品出镜
+</p>
+
+{% if error %}<p class="alert" role="alert">{{ error }}</p>{% endif %}
+
+<form class="panel stack" action="/remake" method="post">
+  <input type="hidden" name="storyboard_id" value="{{ storyboard.id }}">
+  <label>产品名 <span class="muted">（英文，文案里会用到）</span>
+    <input type="text" name="product_name" value="{{ form.product_name }}" maxlength="120" required autofocus>
+  </label>
+  {% for point in form.points %}
+  <label>卖点 {{ loop.index }}
+    <input type="text" name="point{{ loop.index }}" value="{{ point }}" maxlength="200" required>
+  </label>
+  {% endfor %}
+  <p class="hint">卖点写商品详情页上有的事实。文案只会按这三条来写，不会自己编功效或折扣。</p>
+  <div><button class="button" type="submit">建项目</button></div>
+</form>
+{% endblock %}

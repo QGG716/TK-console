@@ -29,6 +29,11 @@
       <tr><th>模型</th><td>{{ settings.llm.model }} <span class="muted">· 批量打分用 {{ settings.llm.batch_model }}</span></td></tr>
       <tr><th>AI 镜头占比上限</th><td>{{ (settings.remake.ai_max_ratio * 100) | round | int }}%</td></tr>
       <tr><th>缺口占比上限</th><td>{{ (settings.remake.gap_max_ratio * 100) | round | int }}%</td></tr>
+      <tr><th>质检：画面相似度阈值</th><td>{{ settings.remake.frame_similarity_max }}</td></tr>
+      <tr><th>质检：文案重合度阈值</th><td>{{ (settings.remake.copy_overlap_max * 100) | round | int }}%</td></tr>
+      <tr><th>质检：成片时长</th><td>{{ "%g"|format(settings.remake.duration_min_sec) }}–{{ "%g"|format(settings.remake.duration_max_sec) }} 秒</td></tr>
+      <tr><th>成片响度</th><td>{{ "%g"|format(settings.remake.loudness_lufs) }} LUFS</td></tr>
+      <tr><th>字幕安全区（上 / 下 / 左 / 右）</th><td>{{ settings.remake.safe_margin.top }} / {{ settings.remake.safe_margin.bottom }} / {{ settings.remake.safe_margin.left }} / {{ settings.remake.safe_margin.right }} 像素</td></tr>
       <tr><th>每账号每日发布上限</th><td>{{ settings.publish.daily_limit }} 条</td></tr>
       <tr><th>发布时段（洛杉矶时间）</th><td>{{ settings.publish.window.start }} – {{ settings.publish.window.end }}</td></tr>
       <tr><th>建连冷却</th><td>{{ settings.outreach.cooldown_days }} 天</td></tr>

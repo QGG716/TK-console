@@ -1,10 +1,11 @@
-{# 需要上下文里有 row.job 或 job #}
+{# 需要上下文里有 row.job 或 job；job_verb 是任务的叫法，默认“拆解” #}
 {% set j = row.job if row is defined and row else job %}
+{% set verb = job_verb if job_verb is defined else "拆解" %}
 {% if j.status == "failed" %}
-  <span class="pill pill-failed">拆解失败</span>
+  <span class="pill pill-failed">{{ verb }}失败</span>
   <div class="error">{{ (j.error or "").split("\n")[0] }}</div>
 {% elif j.status == "running" %}
-  <span class="pill pill-running">拆解中 {{ (j.progress * 100) | round | int }}%</span>
+  <span class="pill pill-running">{{ verb }}中 {{ (j.progress * 100) | round | int }}%</span>
   <div class="muted small">{{ (j.result or {}).get("stage", "") }}</div>
   <progress max="1" value="{{ j.progress }}">{{ (j.progress * 100) | round | int }}%</progress>
 {% else %}

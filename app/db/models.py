@@ -35,6 +35,13 @@ PUBLISH_PUSHED = "pushed"
 PUBLISH_PUBLISHED = "published"
 PUBLISH_FAILED = "failed"
 
+# projects.status：新建 → 待审（出了片）/ 先补拍（缺口或 AI 镜头超限，没出片）→ 已通过 / 已打回
+PROJECT_DRAFT = "draft"
+PROJECT_NEEDS_RESHOOT = "needs_reshoot"
+PROJECT_REVIEW = "review"
+PROJECT_APPROVED = "approved"
+PROJECT_REJECTED = "rejected"
+
 # creators.status：待联系 → 已邀约 → 已回复 → 已寄样 → 已出片 → 长期合作；任何一步可标为不合适
 CREATOR_STATUSES = ("to_contact", "invited", "replied", "sampled", "posted", "partner", "unfit")
 
@@ -99,7 +106,7 @@ class Project(SQLModel, table=True):
     storyboard_id: int = Field(foreign_key="storyboards.id", index=True)
     product_name: str
     selling_points: list[str] = Field(default_factory=list, sa_column=Column(JSON))
-    status: str = "draft"
+    status: str = PROJECT_DRAFT
     created_at: datetime = Field(default_factory=utcnow)
 
 
@@ -123,6 +130,7 @@ class Render(SQLModel, table=True):
     path: str
     qc_report: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
     approved: bool | None = None  # None 待审，True 通过，False 打回
+    feedback: str | None = None  # 打回时写的意见，重新规划时带上
     created_at: datetime = Field(default_factory=utcnow)
 
 

@@ -23,7 +23,8 @@
 uv sync                          # 装依赖（Python 3.12，由 .python-version 固定）
 uv run python -m app.web         # 操作台 http://127.0.0.1:8000 （--reload 开发用，--port 换端口）
 uv run python -m app.worker      # 后台任务进程
-uv run pytest                    # 全部测试，不联网、不需要任何账号
+uv run pytest                    # 全部测试（约 3 分钟），不联网、不需要任何账号
+uv run pytest --ignore=tests/test_remake.py --ignore=tests/test_web_remake.py   # 跳过要真合成视频的慢测试
 uv run pytest tests/test_worker.py -k retried   # 跑单个测试
 ```
 
@@ -34,14 +35,16 @@ uv run pytest tests/test_worker.py -k retried   # 跑单个测试
 | 路径 | 内容 |
 | --- | --- |
 | `app/config.py` | 读 `.env`、`config/settings.yaml`、`personas/mmu.yaml`、`config/qc_rules.yaml`，启动时校验 |
-| `app/db/` | 11 张表（`models.py`）、建库与连接（`__init__.py`） |
+| `app/db/` | 11 张表（`models.py`）、建库、连接、给已有的表补新列（`__init__.py`） |
 | `app/jobs.py` | 任务入队、处理函数登记（`@register`）、`echo` 示例任务 |
 | `app/worker.py` | 轮询 `jobs` 表并执行 |
 | `app/web/` | 操作台：`main.py` 路由，`templates/`，`static/`（htmx 存在本地） |
 | `app/{llm,sources,tiktok,gen,mail}/` | 适配层：`base.py` 接口，`fake.py` 不联网的假实现，`__init__.py` 里的 `get_*()` 按配置选实现 |
 | `app/storyboard/` | 分镜拆解（已实现）：`probe` → `shots` → `frames` → `transcribe` → `describe`，由 `pipeline.py` 串成 `storyboard` 任务；`store.py` 管文件与版本，`edit.py` 合并拆分，`export.py` 导出 |
 | `app/web/storyboards.py` | 分镜页的路由 |
-| `app/{scout,remake,publish,creators}/` | 其余业务模块，M2–M5 逐个实现 |
+| `app/remake/` | 翻拍（已实现）：`ingest` 素材入库 → `plan` 规划 → `gaps` 把关与 AI 镜头 → `copy` 文案 → `render` 合成 → `qc` 质检，由 `pipeline.py` 串成 `remake` 任务；`schema.py` 是 `edit_plan.json` 等结构，`store.py` 管项目目录 |
+| `app/web/remake.py` | 翻拍工作台的路由（建项目、素材与录音、出片、审片） |
+| `app/{scout,publish,creators}/` | 其余业务模块，M3–M5 逐个实现 |
 | `config/`、`personas/` | 使用者会自己改的配置 |
 | `data/` | 运行数据，不进版本库，启动时自动建子目录 |
 | `tests/` | pytest；测试视频用 ffmpeg 现场合成 |
@@ -57,7 +60,11 @@ uv run pytest tests/test_worker.py -k retried   # 跑单个测试
 - **分镜文件**：每条参考视频一个目录，布局见 `app/storyboard/store.py` 开头的说明。分镜按版本保存（`storyboard.vN.json`），`storyboard.json` 永远是最新版的副本，下游模块读它。关键帧按时间命名，各版本共用。
 - **调模型**：一律走 `LLMClient.complete_json()`，传 pydantic 结构；字段的 `description` 会随 JSON 结构发给模型，写清楚。不要在别处直接用 anthropic SDK。
 - **测试视频**：用 `tests/fixtures/make_video.py` 现场合成。注意相邻两段画面要差别明显（见文件里的说明）。
-- **表结构改动**：现在没有迁移工具，`init_db` 只建不存在的表。给已有的表加列时要写迁移步骤并记进 PROGRESS。
+- **表结构改动**：没有迁移工具。`init_db` 建不存在的表，并给已有的表补上模型里新加的列（`add_missing_columns`）；所以新加的列必须可空。改名、改类型、删列不支持，真要做时写迁移步骤并记进 PROGRESS。
+- **翻拍的红线落在代码里的位置**：规划（`plan.py`）和合成（`render.py`）只接收分镜 JSON 和项目目录，不要给它们传参考视频的路径；读参考关键帧的只有 `qc.frame_similarity_check`。产品出镜的缺口只能补拍、AI 占比上限由 `plan.validate_plan` 和 `gaps.check_gates` 把关，改规划逻辑时这两处的测试必须保持通过。
+- **翻拍项目的文件**：布局见 `app/remake/store.py` 开头的说明。`edit_plan.json` 的字段名按 SPEC 第 7 节（`in`、`out`），代码里对应 `in_point`、`out_point`，写文件用 `EditPlan.dump_json()`。
+- **ffmpeg 滤镜里的文件名**：用 `run_ffmpeg(..., cwd=目录)` 加相对文件名，不要把带中文或特殊字符的绝对路径写进滤镜参数。
+- **静态文件**：模板里引用时带 `?v={{ static_version }}`，否则改了样式浏览器还会用缓存里的旧版本。
 - **操作台只监听 127.0.0.1**，没有登录。
 - 换技术栈、偏离 SPEC、或官方文档与 SPEC 不一致且影响设计时，先停下来问使用者。
 - 平台接口以当期官方文档为准，SPEC 里的平台信息是 2026-11-28 核对的，不少来自第三方转述。核对结果记在 `docs/PROGRESS.md` 和 `docs/platform-applications.md`。

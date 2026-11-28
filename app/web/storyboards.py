@@ -167,6 +167,7 @@ def storyboard_detail(request: Request, video_id: int, v: int | None = None, err
                 "is_draft": draft is not None,
                 "versions": versions,
                 "shown_version": shown.version if shown else None,
+                "shown_id": shown.id if shown else None,
                 "latest_version": versions[-1].version if versions else None,
                 "job": job if job and job.status in (JOB_QUEUED, JOB_RUNNING, JOB_FAILED) else None,
                 "busy": bool(job and job.status in (JOB_QUEUED, JOB_RUNNING)),

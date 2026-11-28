@@ -15,7 +15,17 @@ storyboard:
 
 remake:
   ai_max_ratio: 0.2         # AI 镜头占成片总时长的上限
-  gap_max_ratio: 0.3        # 缺口镜头占比超过它就不出片，先补拍
+  gap_max_ratio: 0.3        # 缺口镜头占比（按镜头数）超过它就不出片，先补拍
+  frame_similarity_max: 0.85  # 质检：成片画面与参考视频关键帧的相似度达到它就判不通过（1 表示一模一样）
+  copy_overlap_max: 0.3     # 质检：新文案里有多大比例的三词短语出现在参考视频的台词和画面文字里，达到它就不通过
+  loudness_lufs: -14        # 成片响度归一的目标（LUFS）
+  duration_min_sec: 5       # 质检：成片时长的下限
+  duration_max_sec: 90      # 质检：成片时长的上限
+  safe_margin:              # 字幕安全区：成片（1080×1920）四边被 TikTok 界面挡住的像素，大致值
+    top: 160
+    bottom: 480
+    left: 60
+    right: 160
 
 publish:
   daily_limit: 2            # 每个账号每天最多排几条

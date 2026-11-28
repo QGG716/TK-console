@@ -22,6 +22,9 @@ def test_loads_shipped_config(config, root):
     assert (s.storyboard.whisper_model, s.storyboard.whisper_device) == ("small", "cpu")
     assert s.remake.ai_max_ratio == 0.2
     assert s.remake.gap_max_ratio == 0.3
+    assert (s.remake.frame_similarity_max, s.remake.copy_overlap_max) == (0.85, 0.3)
+    assert (s.remake.loudness_lufs, s.remake.duration_min_sec, s.remake.duration_max_sec) == (-14, 5, 90)
+    assert s.remake.safe_margin.model_dump() == {"top": 160, "bottom": 480, "left": 60, "right": 160}
     assert s.publish.daily_limit == 2
     assert s.outreach.cooldown_days == 14
     assert set(s.adapters.model_dump().values()) == {"fake"}

@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}翻拍工作台{% endblock %}
+{% block content %}
+<h1>翻拍工作台</h1>
+<p class="lead">选一份分镜，上传自己拍的素材，系统按分镜的结构剪出一条 9:16 成片和配套文案，由你审片后通过或打回。</p>
+
+<section aria-labelledby="projects-heading">
+  <h2 id="projects-heading">翻拍项目</h2>
+  {% if rows %}
+  <table>
+    <thead>
+      <tr><th>项目</th><th>参考分镜</th><th>素材</th><th>成片</th><th>状态</th></tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      <tr>
+        <td>
+          <a href="/remake/{{ row.project.id }}">{{ row.project.product_name }}</a>
+          <div class="muted small">{{ row.code }}</div>
+        </td>
+        <td>
+          {% if row.storyboard %}
+          <a href="/storyboards/{{ row.storyboard.video_id }}?v={{ row.storyboard.version }}">{{ row.reference }}</a>
+          <div class="muted small">第 {{ row.storyboard.version }} 版分镜</div>
+          {% endif %}
+        </td>
+        <td>{{ row.assets }} 个</td>
+        <td>{% if row.renders %}{{ row.renders }} 版{% else %}<span class="muted">—</span>{% endif %}</td>
+        <td>
+          {% if row.busy %}<span class="pill pill-running">处理中</span>
+          {% else %}<span class="pill status-{{ row.project.status }}">{{ status_labels.get(row.project.status, row.project.status) }}</span>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">还没有翻拍项目。到<a href="/storyboards">分镜</a>页打开一条拆好的视频，点“用它翻拍”。</p>
+  {% endif %}
+</section>
+{% endblock %}

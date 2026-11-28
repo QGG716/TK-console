@@ -19,7 +19,7 @@ from app import jobs
 from app.config import REQUIRED_SECRETS, AppConfig, load_config
 from app.db import init_db, make_engine
 from app.db.models import JOB_DONE, JOB_FAILED, JOB_QUEUED, JOB_RUNNING, Job
-from app.web import storyboards
+from app.web import remake, storyboards
 
 WEB_DIR = Path(__file__).resolve().parent
 
@@ -36,7 +36,6 @@ NAV = [
 # 还没做出来的页面：(路径, 名称, 页面上的一句说明, 在哪个里程碑做出来)
 PAGES = [
     ("favorites", "收藏夹", "mmu 每天挑出的爆款和带货视频，以及她收藏每一条的理由。", "M3"),
-    ("remake", "翻拍工作台", "上传实拍素材，按分镜剪成新视频，并排审片。", "M2"),
     ("publish", "发布队列", "审过的成片在这里排期、发布、回写状态。", "M4"),
     ("creators", "达人库", "看中的创作者在这里建档、选渠道、确认后发起建连。", "M5"),
 ]
@@ -78,16 +77,21 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
     app.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")
     # 只开放参考视频库（关键帧、代理文件）；数据库和其他数据目录不对外
     app.mount("/media/library", StaticFiles(directory=config.data_dir / "library"), name="library")
+    # 以及翻拍项目的文件（素材关键帧、成片）
+    app.mount("/media/projects", StaticFiles(directory=config.data_dir / "projects"), name="projects")
 
     templates = Jinja2Templates(directory=WEB_DIR / "templates")
     templates.env.filters["localtime"] = _localtime
     templates.env.globals.update(
         nav_pages=NAV,
         job_status_labels=JOB_STATUS_LABELS,
+        # 样式和脚本的地址带上文件的修改时间：文件一改地址就变，浏览器不会继续用缓存里的旧版本
+        static_version=int(max(path.stat().st_mtime for path in (WEB_DIR / "static").iterdir())),
     )
 
     app.state.templates = templates
     app.include_router(storyboards.router)
+    app.include_router(remake.router)
 
     def get_session() -> Iterator[Session]:
         with Session(engine) as session:

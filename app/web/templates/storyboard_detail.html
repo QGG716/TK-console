@@ -36,6 +36,7 @@
            title="{{ '我改过的' if sb.edited_by_user else '模型拆的' }}">{{ sb.version }}{{ "✎" if sb.edited_by_user else "" }}</a>
         {% endfor %}
       </span>
+      <a class="button" href="/remake/new?storyboard_id={{ shown_id }}">用它翻拍（第 {{ shown_version }} 版）</a>
       <a class="button button-quiet" href="/storyboards/{{ video.id }}/export.md?v={{ shown_version }}">导出 Markdown（第 {{ shown_version }} 版）</a>
       {% if not busy %}
       <form action="/storyboards/{{ video.id }}/rerun" method="post"

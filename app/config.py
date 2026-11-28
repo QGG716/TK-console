@@ -57,9 +57,24 @@ class StoryboardSettings(_Strict):
     whisper_device: Literal["cpu", "cuda"]
 
 
+class SafeMargin(_Strict):
+    """成片（1080×1920）四边被 TikTok 界面挡住的像素，字幕要排在里面。"""
+
+    top: int = Field(ge=0, lt=960)
+    bottom: int = Field(ge=0, lt=960)
+    left: int = Field(ge=0, lt=540)
+    right: int = Field(ge=0, lt=540)
+
+
 class RemakeSettings(_Strict):
     ai_max_ratio: float = Field(ge=0, le=1)
     gap_max_ratio: float = Field(ge=0, le=1)
+    frame_similarity_max: float = Field(gt=0, le=1)
+    copy_overlap_max: float = Field(gt=0, le=1)
+    loudness_lufs: float = Field(ge=-30, le=-5)
+    duration_min_sec: float = Field(gt=0)
+    duration_max_sec: float = Field(gt=0)
+    safe_margin: SafeMargin
 
 
 class PublishWindow(_Strict):

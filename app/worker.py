@@ -19,7 +19,9 @@ import traceback
 from sqlalchemy import Engine, update
 from sqlmodel import Session, select
 
-import app.storyboard.pipeline  # noqa: F401  导入后 storyboard 任务才登记
+import app.remake.ingest  # noqa: F401  导入后 asset_ingest 任务才登记
+import app.remake.pipeline  # noqa: F401  remake 任务
+import app.storyboard.pipeline  # noqa: F401  storyboard 任务
 from app import jobs
 from app.config import AppConfig, ConfigError, load_config
 from app.db import init_db, make_engine

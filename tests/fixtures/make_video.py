@@ -23,6 +23,17 @@ SCENES = {
     "bars": "smptebars=s={size}:r={fps}",
     "pattern": "testsrc2=s={size}:r={fps}",  # 有持续运动的画面，不应被误判成切镜头
     "fractal": "mandelbrot=s={size}:r={fps}",
+    # 下面这些给翻拍的测试当“实拍素材”用，画面和上面的互不相像
+    "gradients": "gradients=s={size}:r={fps}:seed=1",
+    "gradients2": "gradients=s={size}:r={fps}:seed=7:x0=0:y0=0:x1=100:y1=900",
+    "rgb": "rgbtestsrc=s={size}:r={fps}",
+    "yuv": "yuvtestsrc=s={size}:r={fps}",
+    "testsrc": "testsrc=s={size}:r={fps}",
+    "cells": "cellauto=s={size}:r={fps}:rule=110",
+    "life": "life=s={size}:r={fps}:ratio=0.3:seed=3:mold=8:life_color=0xe67e22:death_color=0x34495e",
+    "magenta": "color=c=0x8e44ad:s={size}:r={fps}",
+    "cyan": "color=c=0x1abc9c:s={size}:r={fps}",
+    "orange": "color=c=0xd35400:s={size}:r={fps}",
 }
 
 DEFAULT_SEGMENTS = [("red", 2.0), ("pattern", 3.0), ("blue", 1.5), ("bars", 2.5), ("green", 2.0)]

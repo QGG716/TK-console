@@ -1,0 +1,324 @@
+{% extends "base.html" %}
+{% block title %}{{ project.product_name }} · 翻拍{% endblock %}
+{% block head %}
+{% if busy %}
+{# 任务进行中每 3 秒刷新一次；一旦开始填表单（改文案、选文件、写意见）就停，免得没保存的内容被刷掉 #}
+<script data-autorefresh>
+  let editing = false;
+  document.addEventListener("input", () => { editing = true; });
+  setInterval(() => { if (!editing) location.reload(); }, 3000);
+</script>
+{% endif %}
+{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="/remake">翻拍工作台</a> / {{ code }}</p>
+<h1>{{ project.product_name }} <span class="pill status-{{ project.status }}">{{ status_label }}</span></h1>
+<p class="lead">
+  参考分镜：<a href="/storyboards/{{ storyboard.video_id }}?v={{ storyboard.version }}">{{ video.caption or ref }}</a>
+  第 {{ storyboard.version }} 版 · {{ doc.shot_count }} 个镜头 · {{ "%.1f"|format(doc.duration) }} 秒<br>
+  卖点：{{ project.selling_points | join("；") }}
+</p>
+
+{% if error or notice %}
+<div class="flash">
+  {% if error %}<p class="alert" role="alert">{{ error }}</p>{% endif %}
+  {% if notice %}<p class="notice notice-ok" role="status">{{ notice }}</p>{% endif %}
+</div>
+{% endif %}
+{% if llm_is_fake %}
+<p class="notice">现在用的是假模型：素材标签是占位文字，选素材只按“产品是否出镜、时长、画质”的规则来配，不会写文案，规则项质检也不会真的检查。换成真模型的办法见分镜页的说明。</p>
+{% endif %}
+
+<section id="assets" aria-labelledby="assets-heading">
+  <h2 id="assets-heading">1. 实拍素材 <small>{{ assets | length }} 个文件，{{ segment_count }} 个片段</small></h2>
+  <form class="panel import-form" action="/remake/{{ project.id }}/assets" method="post" enctype="multipart/form-data">
+    <label class="grow">素材文件 <span class="muted">（可多选；人、宠物、产品的实拍，不要商品图）</span>
+      <input type="file" name="files" accept="{{ asset_accept }},video/mp4,video/quicktime" multiple required>
+    </label>
+    <button class="button" type="submit">上传并入库</button>
+  </form>
+
+  {% for asset in assets %}
+  <article class="panel asset">
+    <header>
+      <h3>{{ asset.name }}</h3>
+      {% if asset.job %}
+        {% with job=asset.job, job_verb="入库" %}<div>{% include "partials/job_status.html" %}</div>{% endwith %}
+      {% elif asset.segments %}
+        <span class="muted small">{{ asset.segments | length }} 个片段</span>
+      {% else %}
+        <span class="muted small">还没入库</span>
+      {% endif %}
+      <form action="/remake/{{ project.id }}/assets/delete" method="post" onsubmit="return confirm('删除素材 {{ asset.name }}？')">
+        <input type="hidden" name="asset" value="{{ asset.name }}">
+        <button class="button button-quiet" type="submit">删除</button>
+      </form>
+    </header>
+    {% if asset.segments %}
+    <ul class="segments-list">
+      {% for seg in asset.segments %}
+      <li>
+        {% if seg.tags.frames %}<img src="{{ media }}/frames/{{ asset.name | urlencode }}/{{ seg.tags.frames[1] if seg.tags.frames | length > 1 else seg.tags.frames[0] }}" alt="" loading="lazy">{% endif %}
+        <div>
+          <div class="time">片段 {{ seg.id }} · {{ "%.1f"|format(seg.start) }}–{{ "%.1f"|format(seg.end) }} 秒</div>
+          <div>{{ seg.tags.who }}{% if seg.tags.action %}，{{ seg.tags.action }}{% endif %}</div>
+          <div class="small">
+            <span class="tag {{ 'tag-on' if seg.tags.product_visible else '' }}">{{ "产品出镜" if seg.tags.product_visible else "无产品" }}</span>
+            <span class="tag {{ 'tag-bad' if seg.tags.quality == '差' else '' }}">画质{{ seg.tags.quality }}</span>
+            {% if seg.tags.quality_note %}<span class="muted">{{ seg.tags.quality_note }}</span>{% endif %}
+          </div>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </article>
+  {% else %}
+  <p class="empty">还没有素材。约 10 段、每段几秒到几十秒的实拍就够出一版。</p>
+  {% endfor %}
+</section>
+
+<section id="voiceover" aria-labelledby="voiceover-heading">
+  <h2 id="voiceover-heading">2. 口播录音 <small>可选</small></h2>
+  <div class="panel stack">
+    {% if voiceover %}
+    <div class="toolbar">
+      <span>{{ voiceover.split("/")[-1] }}</span>
+      <audio src="{{ media }}/{{ voiceover | urlencode }}" controls preload="none"></audio>
+      <form action="/remake/{{ project.id }}/voiceover/delete" method="post" onsubmit="return confirm('删除这条录音？')">
+        <button class="button button-quiet" type="submit">删除</button>
+      </form>
+    </div>
+    {% else %}
+    <p class="hint">没有录音时成片只上字幕，保留素材原声。有录音时录音为主，素材原声压低。不用 AI 配音，也不配乐（音乐在 App 里发布时选）。</p>
+    {% endif %}
+    <form class="import-form" action="/remake/{{ project.id }}/voiceover" method="post" enctype="multipart/form-data">
+      <label class="grow">录音文件 <span class="muted">（照着下面“文案”里的口播稿录；传新的会替换旧的）</span>
+        <input type="file" name="file" accept="{{ voice_accept }},audio/*" required>
+      </label>
+      <button class="button button-quiet" type="submit">上传录音</button>
+    </form>
+  </div>
+</section>
+
+<section id="run" aria-labelledby="run-heading">
+  <h2 id="run-heading">3. 出片</h2>
+  <div class="panel stack">
+    {% if remake_job %}
+      {% with job=remake_job, job_verb="出片" %}<div class="job-panel">{% include "partials/job_status.html" %}</div>{% endwith %}
+    {% endif %}
+    {% if not remaking %}
+    <form class="toolbar" action="/remake/{{ project.id }}/run" method="post">
+      <button class="button" type="submit" {% if ingesting or not segment_count %}disabled{% endif %}>{{ "重新出片" if plan else "出片" }}</button>
+      {% if copy %}<label class="check"><input type="checkbox" name="rewrite_copy" value="1"> 同时重写文案</label>{% endif %}
+      <span class="muted small">规划 → AI 辅助镜头 → 文案 → 合成 → 质检。缺口超过 {{ "%.0f"|format(settings.gap_max_ratio * 100) }}% 或 AI 镜头超过 {{ "%.0f"|format(settings.ai_max_ratio * 100) }}% 时不出片。</span>
+    </form>
+    {% endif %}
+  </div>
+</section>
+
+{% if plan %}
+<section id="review" aria-labelledby="review-heading">
+  <h2 id="review-heading">4. 审片 <small>{% if shown %}第 {{ shown.version }} 版成片{% else %}当前规划（没有出片）{% endif %}</small></h2>
+
+  {% if renders %}
+  <div class="toolbar">
+    <span class="versions">成片：
+      {% for row in renders %}
+      <a href="/remake/{{ project.id }}?r={{ row.version }}#review" {% if shown and row.version == shown.version %}aria-current="true"{% endif %}
+         title="{{ '已通过' if row.approved else ('已打回' if row.approved is not none else '待审') }}">{{ row.version }}{{ "✓" if row.approved else ("✗" if row.approved is not none else "") }}</a>
+      {% endfor %}
+    </span>
+  </div>
+  {% endif %}
+
+  {% if not shown and gate and not gate.ok %}
+  <div class="alert" role="alert">
+    <strong>这一次没有出片，先补拍：</strong>
+    <ul>{% for reason in gate.reasons %}<li>{{ reason }}</li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+  {% if shown and shown.feedback %}
+  <p class="notice">这一版被打回了，意见：{{ shown.feedback }}</p>
+  {% endif %}
+  {% if plan.feedback %}
+  <p class="notice">这一版是带着打回意见重新规划的：{{ plan.feedback }}</p>
+  {% endif %}
+
+  <div class="review">
+    <div class="review-side">
+      {% if shown %}
+      <video class="player player-large" src="{{ media }}/{{ shown.path }}" controls preload="metadata"></video>
+      <a class="small" href="{{ media }}/{{ shown.path }}" download>下载成片</a>
+      {% else %}
+      <div class="player player-large player-empty">没有成片</div>
+      {% endif %}
+      <dl class="facts">
+        <div><dt>成片时长</dt><dd>{{ "%.1f"|format(plan.duration) }} 秒</dd></div>
+        <div><dt>配到素材</dt><dd>{{ plan.timeline | selectattr("origin", "equalto", "footage") | list | length }} / {{ doc.shot_count }} 个镜头</dd></div>
+        <div><dt>缺口</dt><dd>{{ plan.gaps | length }} 个（{{ "%.0f"|format(gate.gap_ratio * 100) }}%）</dd></div>
+        <div><dt>AI 镜头</dt><dd>{{ "%.0f"|format(gate.ai_ratio * 100) }}% 时长</dd></div>
+      </dl>
+      {% if plan.ai_shots or (gate.ai_ratio > 0) %}
+      <p class="notice ai-note"><strong>含 AI 生成的镜头</strong>，发布时要打开 AI 标注。</p>
+      {% endif %}
+    </div>
+
+    <div class="review-main">
+      <table class="compare">
+        <thead><tr><th>镜头</th><th>参考分镜</th><th>成片用的画面</th><th>字幕与口播</th></tr></thead>
+        <tbody>
+          {% for row in shot_rows %}
+          <tr class="{{ 'row-gap' if row.gap and not row.item else '' }}">
+            <td>
+              <strong>{{ row.shot.index }}</strong>
+              <div class="time">{{ "%.1f"|format(row.shot.duration) }} 秒</div>
+              <span class="role role-{{ row.shot.role }}">{{ row.shot.role }}</span>
+            </td>
+            <td>
+              <div class="cell-media">
+                {% if row.shot.frames and ref_media %}<img src="{{ ref_media }}/frames/{{ row.shot.frames[1] if row.shot.frames | length > 1 else row.shot.frames[0] }}" alt="参考镜头 {{ row.shot.index }}" loading="lazy">{% endif %}
+                <div>
+                  <div>{{ row.shot.shot_size }} · {{ row.shot.camera }}</div>
+                  <div>{{ row.shot.subject_action }}</div>
+                  {% if row.shot.product_visible %}<span class="tag tag-on">产品出镜</span>{% endif %}
+                  {% if row.shot.remake_note %}<div class="muted small">翻拍要点：{{ row.shot.remake_note }}</div>{% endif %}
+                </div>
+              </div>
+            </td>
+            <td>
+              {% if row.item and row.item.origin == "ai" %}
+                <span class="tag tag-ai">AI 生成</span>
+                <div class="small">{{ row.gap.need if row.gap else "" }}</div>
+                {% if row.gap and row.gap.prompt %}<div class="muted small">提示词：{{ row.gap.prompt }}</div>{% endif %}
+              {% elif row.item %}
+                <div class="cell-media">
+                  {% if row.segment and row.segment.tags.frames %}<img src="{{ media }}/frames/{{ row.item.asset.split('/', 1)[1] | urlencode }}/{{ row.segment.tags.frames[0] }}" alt="素材画面" loading="lazy">{% endif %}
+                  <div>
+                    <div>{{ row.item.asset.split("/", 1)[1] }}</div>
+                    <div class="time">{{ "%.2f"|format(row.item.in_point) }}–{{ "%.2f"|format(row.item.out_point) }} 秒{% if row.item.speed != 1 %} · {{ row.item.speed }}×{% endif %}{% if row.item.crop != "9:16-center" %} · {{ row.item.crop }}{% endif %}</div>
+                    {% if row.segment %}<div class="small">{{ row.segment.tags.who }}{% if row.segment.tags.action %}，{{ row.segment.tags.action }}{% endif %}</div>{% endif %}
+                    <div class="muted small">{{ "模型选的" if row.item.matched_by == "model" else "规则配的" }}{% if row.item.reason and row.item.matched_by == "model" %}：{{ row.item.reason }}{% endif %}</div>
+                    {% if row.at is not none %}<div class="muted small">在成片第 {{ "%.1f"|format(row.at) }} 秒</div>{% endif %}
+                  </div>
+                </div>
+              {% elif row.gap and row.gap.fill == "ai" %}
+                <span class="tag tag-ai">待 AI 生成</span>
+                <div class="small">{{ row.gap.need }}</div>
+              {% elif row.gap %}
+                <span class="tag tag-bad">待补拍</span>
+                <div class="small">{{ row.gap.need }}</div>
+              {% endif %}
+            </td>
+            <td>
+              {% if row.item and row.item.text %}<div>{{ row.item.text }}</div>{% endif %}
+              {% if row.item and row.item.voiceover %}<div class="muted small">口播：{{ row.item.voiceover }}</div>{% endif %}
+              {% if not row.item or not (row.item.text or row.item.voiceover) %}<span class="muted">—</span>{% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  {% if plan.reshoot %}
+  <div class="panel block">
+    <div class="section-head">
+      <h3>补拍清单 <small class="muted">{{ plan.reshoot | length }} 个镜头</small></h3>
+      {% if not shown or shown.version == latest_version %}<a class="button button-quiet" href="/remake/{{ project.id }}/reshoot.md">导出 Markdown</a>{% endif %}
+    </div>
+    <ul class="plain">
+      {% for gap in plan.reshoot %}
+      <li><strong>镜头 {{ gap.shot }}</strong>（{{ "%.1f"|format(gap.duration) }} 秒）：{{ gap.need }}</li>
+      {% endfor %}
+    </ul>
+    <p class="hint">拍好后在上面“实拍素材”里上传，再点“重新出片”。{% if shown %}这一版成片里没有这些镜头。{% endif %}</p>
+  </div>
+  {% endif %}
+
+  {% if report %}
+  <div class="panel block">
+    <h3>质检 <span class="pill {{ 'pill-done' if report.passed else 'pill-failed' }}">{{ "没有不通过的项" if report.passed else "有不通过的项" }}</span></h3>
+    {% for title, checks in [("技术项", report.technical), ("差异化项", report.differentiation), ("规则项", report.rules)] %}
+    <h4>{{ title }}</h4>
+    <ul class="checks">
+      {% for check in checks %}
+      <li class="check-{{ check.status }}">
+        <span class="mark" aria-hidden="true">{{ {"pass": "✓", "warn": "!", "fail": "✗"}[check.status] }}</span>
+        <span><strong>{{ check.name }}</strong>
+          <span class="visually-hidden">：{{ {"pass": "通过", "warn": "需要看一眼", "fail": "不通过"}[check.status] }}</span>
+          {% if check.detail %}<span class="detail">{{ check.detail }}</span>{% endif %}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endfor %}
+  </div>
+
+  <div class="panel block">
+    <h3>结论</h3>
+    {% if shown.approved %}
+      <p class="notice notice-ok">这一版已通过。{% if publish %}已生成发布任务（在发布队列里排期和发布）。{% endif %}</p>
+    {% elif shown.approved is not none %}
+      <p class="notice">这一版已打回。</p>
+    {% elif shown.version != latest_version %}
+      <p class="hint">这不是最新的一版，只能对最新的一版下结论。</p>
+    {% else %}
+      <div class="verdicts">
+        <form class="stack" action="/remake/{{ project.id }}/renders/{{ shown.version }}/approve" method="post">
+          {% if report.blocking %}
+          <p class="alert">差异化检查没过：这一版和参考视频太像，不能通过，只能打回重做。</p>
+          {% else %}
+            {% if not report.passed %}
+            <label class="check"><input type="checkbox" name="override" value="1" required> 我已看过没通过的项，仍然通过</label>
+            {% endif %}
+            <div><button class="button" type="submit">通过，生成发布任务</button></div>
+            <p class="hint">通过只是把这一版放进发布队列，真正发布前还要你在发布队列里确认。</p>
+          {% endif %}
+        </form>
+        <form class="stack" action="/remake/{{ project.id }}/renders/{{ shown.version }}/reject" method="post">
+          <label>打回意见
+            <textarea name="feedback" rows="3" required placeholder="哪里不行、想怎么改。例如：第 2 个镜头换一段猫正脸的素材"></textarea>
+          </label>
+          <label class="check"><input type="checkbox" name="rewrite_copy" value="1"> 同时重写文案</label>
+          <div><button class="button button-quiet" type="submit" {% if busy %}disabled{% endif %}>打回，带着意见重新规划</button></div>
+        </form>
+      </div>
+    {% endif %}
+  </div>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if copy %}
+<section id="copy" aria-labelledby="copy-heading">
+  <h2 id="copy-heading">5. 文案 <small>{{ "我改过的" if copy.edited_by_user else "模型写的" }} · 与参考台词的重合度 {{ "%.0f"|format(copy.overlap * 100) }}%</small></h2>
+  <form class="panel stack" action="/remake/{{ project.id }}/copy" method="post">
+    <label>标题 <textarea name="title" rows="2">{{ copy.title }}</textarea></label>
+    <label>话题标签 <span class="muted">（空格分开，不用写 #）</span>
+      <input type="text" name="hashtags" value="{{ copy.hashtags | join(' ') }}">
+    </label>
+    <table class="copy-table">
+      <thead><tr><th>镜头</th><th>口播稿</th><th>字幕</th></tr></thead>
+      <tbody>
+        {% for shot in doc.shots %}
+        {% set line = copy.line_for(shot.index) %}
+        <tr>
+          <td><strong>{{ shot.index }}</strong> <span class="role role-{{ shot.role }}">{{ shot.role }}</span><div class="time">{{ "%.1f"|format(shot.duration) }} 秒</div></td>
+          <td><textarea name="s{{ shot.index }}.voiceover" rows="2" aria-label="镜头 {{ shot.index }} 的口播稿">{{ line.voiceover if line else "" }}</textarea></td>
+          <td><textarea name="s{{ shot.index }}.subtitle" rows="2" aria-label="镜头 {{ shot.index }} 的字幕">{{ line.subtitle if line else "" }}</textarea></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if copy.overlap_phrases %}
+    <p class="hint">和参考视频撞上的短语：{{ copy.overlap_phrases[:10] | join("、") }}</p>
+    {% endif %}
+    <div class="toolbar">
+      <button class="button button-quiet" type="submit">保存文案</button>
+      <span class="muted small">保存后点“重新出片”才会烧进成片。录音要照着这里的口播稿录。</span>
+    </div>
+  </form>
+</section>
+{% endif %}
+{% endblock %}
