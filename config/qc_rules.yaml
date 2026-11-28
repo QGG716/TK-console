@@ -1,0 +1,19 @@
+# 质检的规则项清单：模型会对照每一条检查成片。
+# 这些是美国站带货短视频的要求，多数来自第三方对官方政策的转述，规则更新很快，请随时自己改。
+# 每条：id 是报告里用的短名；text 是给模型看的规则原文。
+
+rules:
+  - id: real_scene
+    text: 真实场景拍摄，有人出镜，有镜头运动
+  - id: dynamic_content
+    text: 至少 3 秒动态内容，不能全程静态图或循环画面
+  - id: multi_angle
+    text: 产品多角度展示
+  - id: ai_no_false_claims
+    text: AI 内容不得展示产品做不到的效果、数量或套装内容、尺寸、兼容性
+  - id: ai_disclosure
+    text: 含 AI 生成或大幅编辑的内容必须披露
+  - id: no_step_by_step_copy
+    text: 不得逐步照搬他人视频，不得用剪辑手法伪装非原创
+  - id: claims_match_listing
+    text: 宣称的功效和折扣必须与商品详情页一致

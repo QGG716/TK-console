@@ -1,0 +1,31 @@
+<dl class="counts">
+  {% for status, label in job_status_labels.items() %}
+  <div class="count count-{{ status }}">
+    <dt>{{ label }}</dt>
+    <dd data-status="{{ status }}">{{ counts[status] }}</dd>
+  </div>
+  {% endfor %}
+</dl>
+
+{% if recent_jobs %}
+<table>
+  <caption>最近 10 条</caption>
+  <thead>
+    <tr><th>#</th><th>类型</th><th>状态</th><th>尝试</th><th>更新时间</th><th>错误</th></tr>
+  </thead>
+  <tbody>
+    {% for job in recent_jobs %}
+    <tr>
+      <td>{{ job.id }}</td>
+      <td>{{ job.type }}</td>
+      <td><span class="pill pill-{{ job.status }}">{{ job_status_labels.get(job.status, job.status) }}</span></td>
+      <td>{{ job.attempts }}</td>
+      <td>{{ job.updated_at | localtime }}</td>
+      <td class="error">{{ (job.error or "").split("\n")[0] }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="empty">还没有任务。</p>
+{% endif %}

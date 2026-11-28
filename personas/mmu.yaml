@@ -1,0 +1,23 @@
+# mmu 的人设。改这里就能改她的选片口味。
+name: mmu
+location: Los Angeles, CA
+timezone: America/Los_Angeles
+language: en-US
+niche: pets                 # 狗、猫、小宠
+run_at: "22:30"             # 洛杉矶时间，每天一次
+daily_favorites_max: 30
+min_score: 70
+candidate:
+  days: 7                   # 只看近 7 天发布的
+  min_sec: 7
+  max_sec: 60
+thresholds:
+  commerce_min_units: 1         # 关联销量达到它算带货
+  viral_min_plays: 500000       # 播放达到它算爆款
+  viral_min_engagement: 0.08    # 或互动率达到它：(点赞+评论+分享)/播放
+taste:                      # 每项 0–20 分，合计 100
+  hook: 前 2 秒能不能让人停下来
+  pet_moment: 宠物有没有可爱、搞笑或反差的瞬间
+  clarity: 痛点和解决办法是否一眼看懂
+  commerce_fit: 带货看产品露出是否自然；爆款看能否自然植入宠物用品
+  remakeable: 普通家庭场景加一只宠物能否翻拍

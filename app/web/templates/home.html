@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}总览{% endblock %}
+{% block content %}
+<h1>总览</h1>
+
+<section aria-labelledby="jobs-heading">
+  <div class="section-head">
+    <h2 id="jobs-heading">后台任务</h2>
+    <button class="button" hx-post="/jobs/echo" hx-target="#jobs" hx-swap="innerHTML">投一个 echo 测试任务</button>
+  </div>
+  <div id="jobs" hx-get="/partials/jobs" hx-trigger="every 2s" hx-swap="innerHTML">
+    {% include "partials/jobs.html" %}
+  </div>
+  <p class="hint">任务由 worker 进程执行。排队中的数字一直不动，说明 worker 没启动：<code>uv run python -m app.worker</code></p>
+</section>
+{% endblock %}

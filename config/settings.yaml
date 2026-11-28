@@ -1,0 +1,35 @@
+# 操作台与流水线的配置。每一项都必填，缺了启动时会报出名字。
+
+download:
+  mode: manual              # manual：我手动把视频放进 data/inbox/；auto：加载自动下载适配器
+
+llm:
+  model: claude-sonnet-5-5        # 拆解、规划、文案、质检
+  batch_model: claude-haiku-5-5   # 批量打分
+
+remake:
+  ai_max_ratio: 0.2         # AI 镜头占成片总时长的上限
+  gap_max_ratio: 0.3        # 缺口镜头占比超过它就不出片，先补拍
+
+publish:
+  daily_limit: 2            # 每个账号每天最多排几条
+  window:                   # 发布时段，洛杉矶时间
+    start: "17:00"
+    end: "21:00"
+  accounts: []              # 示例：- {name: my_shop_account, level: L0}
+                            # level 取 L0 手动 / L1 草稿箱 / L2 公开直发 / L3 带货直发
+
+outreach:
+  cooldown_days: 14         # 同一个人多少天内只触达一次，换渠道也算
+
+worker:
+  poll_seconds: 2           # worker 多久看一次 jobs 表
+  max_attempts: 3           # 每个任务最多尝试几次
+
+# 各适配层用哪个实现。fake 是不联网的假实现，测试和演示都用它。
+adapters:
+  llm: fake                 # fake / anthropic（M1）
+  sources: fake             # fake / manual（M3）
+  tiktok: fake              # fake / official（M4）
+  gen: fake                 # fake（真实供应商未定）
+  mail: fake                # fake / smtp（M5）

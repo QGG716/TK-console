@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}设置{% endblock %}
+{% block content %}
+<h1>设置</h1>
+<p class="lead">当前生效的配置，只读。现在要改的话直接改文件再重启；发布级别、每日上限、发布时段的在线修改在 M4 做。</p>
+
+<section>
+  <h2>适配层 <small>config/settings.yaml</small></h2>
+  <table>
+    <thead><tr><th>用途</th><th>配置项</th><th>当前实现</th><th>需要的密钥</th></tr></thead>
+    <tbody>
+      {% for a in adapters %}
+      <tr>
+        <td>{{ a.label }}</td>
+        <td><code>adapters.{{ a.layer }}</code></td>
+        <td>{{ a.impl }}{% if a.impl == "fake" %} <span class="muted">（假实现，不联网）</span>{% endif %}</td>
+        <td>{{ a.needed | join("、") or "无" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>流水线 <small>config/settings.yaml</small></h2>
+  <table>
+    <tbody>
+      <tr><th>参考视频下载</th><td>{{ settings.download.mode }}{% if settings.download.mode == "manual" %} <span class="muted">（手动把文件放进 data/inbox/）</span>{% endif %}</td></tr>
+      <tr><th>模型</th><td>{{ settings.llm.model }} <span class="muted">· 批量打分用 {{ settings.llm.batch_model }}</span></td></tr>
+      <tr><th>AI 镜头占比上限</th><td>{{ (settings.remake.ai_max_ratio * 100) | round | int }}%</td></tr>
+      <tr><th>缺口占比上限</th><td>{{ (settings.remake.gap_max_ratio * 100) | round | int }}%</td></tr>
+      <tr><th>每账号每日发布上限</th><td>{{ settings.publish.daily_limit }} 条</td></tr>
+      <tr><th>发布时段（洛杉矶时间）</th><td>{{ settings.publish.window.start }} – {{ settings.publish.window.end }}</td></tr>
+      <tr><th>建连冷却</th><td>{{ settings.outreach.cooldown_days }} 天</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>发布账号 <small>config/settings.yaml</small></h2>
+  {% if settings.publish.accounts %}
+  <table>
+    <thead><tr><th>账号</th><th>发布级别</th></tr></thead>
+    <tbody>
+      {% for account in settings.publish.accounts %}
+      <tr><td>{{ account.name }}</td><td>{{ account.level }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">还没有配置发布账号。</p>
+  {% endif %}
+</section>
+
+<section>
+  <h2>mmu <small>personas/mmu.yaml</small></h2>
+  <table>
+    <tbody>
+      <tr><th>所在地与时区</th><td>{{ persona.location }} · {{ persona.timezone }}</td></tr>
+      <tr><th>每天选片时间</th><td>{{ persona.run_at }}</td></tr>
+      <tr><th>每天最多收藏</th><td>{{ persona.daily_favorites_max }} 条，{{ persona.min_score }} 分以上</td></tr>
+      <tr><th>候选范围</th><td>近 {{ persona.candidate.days }} 天，{{ persona.candidate.min_sec | int }}–{{ persona.candidate.max_sec | int }} 秒</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>密钥 <small>.env</small></h2>
+  <p class="hint">这里只显示填没填，不显示内容。</p>
+  <table>
+    <tbody>
+      {% for name, is_set in secrets_set %}
+      <tr><th><code>{{ name }}</code></th><td>{% if is_set %}已填{% else %}<span class="muted">未填</span>{% endif %}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>质检规则 <small>config/qc_rules.yaml</small></h2>
+  <ol class="rules">
+    {% for rule in qc_rules %}
+    <li>{{ rule.text }}</li>
+    {% endfor %}
+  </ol>
+</section>
+{% endblock %}

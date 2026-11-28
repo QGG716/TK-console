@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}操作台{% endblock %} · 宠物带货视频流水线</title>
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/htmx.min.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/">操作台</a>
+    <nav aria-label="主导航">
+      <a href="/" {% if active == "/" %}aria-current="page"{% endif %}>总览</a>
+      {% for href, name in nav_pages %}
+      <a href="{{ href }}" {% if active == href %}aria-current="page"{% endif %}>{{ name }}</a>
+      {% endfor %}
+    </nav>
+  </header>
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

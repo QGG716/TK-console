@@ -1,0 +1,9 @@
+# 运行数据与密钥，不进版本库
+data/
+.env
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
