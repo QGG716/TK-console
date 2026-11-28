@@ -3,6 +3,24 @@
 {% block content %}
 <h1>总览</h1>
 
+<section aria-labelledby="scout-heading">
+  <div class="section-head">
+    <h2 id="scout-heading">{{ scout.persona.name }} 今天收藏了 {{ scout.count }} 条</h2>
+    <a class="button button-quiet" href="/favorites">去收藏夹</a>
+  </div>
+  {% if scout.top %}
+  <ol class="panel today-list">
+    {% for f in scout.top %}
+    <li>
+      <span class="score-chip">{{ f.review.score }}</span>
+      <span><a href="/favorites#v{{ f.video.id }}">{{ f.video.caption or f.video.url }}</a><span class="why">{{ f.review.reason }}</span></span>
+    </li>
+    {% endfor %}
+  </ol>
+  {% endif %}
+  <p class="hint">下一次选片：{{ scout.next_run.strftime("%m-%d %H:%M") }}（{{ scout.persona.location }} 时间）。</p>
+</section>
+
 <section aria-labelledby="jobs-heading">
   <div class="section-head">
     <h2 id="jobs-heading">后台任务</h2>

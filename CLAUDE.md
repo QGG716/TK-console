@@ -23,7 +23,7 @@
 uv sync                          # 装依赖（Python 3.12，由 .python-version 固定）
 uv run python -m app.web         # 操作台 http://127.0.0.1:8000 （--reload 开发用，--port 换端口）
 uv run python -m app.worker      # 后台任务进程
-uv run pytest                    # 全部测试（约 3 分钟），不联网、不需要任何账号
+uv run pytest                    # 全部测试（约 3 到 4 分钟），不联网、不需要任何账号
 uv run pytest --ignore=tests/test_remake.py --ignore=tests/test_web_remake.py   # 跳过要真合成视频的慢测试
 uv run pytest tests/test_worker.py -k retried   # 跑单个测试
 ```
@@ -44,7 +44,10 @@ uv run pytest tests/test_worker.py -k retried   # 跑单个测试
 | `app/web/storyboards.py` | 分镜页的路由 |
 | `app/remake/` | 翻拍（已实现）：`ingest` 素材入库 → `plan` 规划 → `gaps` 把关与 AI 镜头 → `copy` 文案 → `render` 合成 → `qc` 质检，由 `pipeline.py` 串成 `remake` 任务；`schema.py` 是 `edit_plan.json` 等结构，`store.py` 管项目目录 |
 | `app/web/remake.py` | 翻拍工作台的路由（建项目、素材与录音、出片、审片） |
-| `app/{scout,publish,creators}/` | 其余业务模块，M3–M5 逐个实现 |
+| `app/scout/` | mmu 选片（已实现）：`filter` 粗筛 → `classify` 分类 → `score` 打分，由 `pipeline.py` 串成 `scout_run` 任务（另有单条打分的 `scout_score`）；`store.py` 管入库、纠正记录、打分缓存、inbox 配对；`schedule.py` 是每天的定时和补跑 |
+| `app/web/favorites.py` | 收藏夹页的路由 |
+| `app/sources/` | 候选视频数据：`fake`、`manual`（读 inbox 里的 CSV）；`download.py` / `auto_download.py` 是参考视频的自动下载，默认不加载 |
+| `app/{publish,creators}/` | 其余业务模块，M4、M5 实现 |
 | `config/`、`personas/` | 使用者会自己改的配置 |
 | `data/` | 运行数据，不进版本库，启动时自动建子目录 |
 | `tests/` | pytest；测试视频用 ffmpeg 现场合成 |
@@ -64,6 +67,10 @@ uv run pytest tests/test_worker.py -k retried   # 跑单个测试
 - **翻拍的红线落在代码里的位置**：规划（`plan.py`）和合成（`render.py`）只接收分镜 JSON 和项目目录，不要给它们传参考视频的路径；读参考关键帧的只有 `qc.frame_similarity_check`。产品出镜的缺口只能补拍、AI 占比上限由 `plan.validate_plan` 和 `gaps.check_gates` 把关，改规划逻辑时这两处的测试必须保持通过。
 - **翻拍项目的文件**：布局见 `app/remake/store.py` 开头的说明。`edit_plan.json` 的字段名按 SPEC 第 7 节（`in`、`out`），代码里对应 `in_point`、`out_point`，写文件用 `EditPlan.dump_json()`。
 - **ffmpeg 滤镜里的文件名**：用 `run_ffmpeg(..., cwd=目录)` 加相对文件名，不要把带中文或特殊字符的绝对路径写进滤镜参数。
+- **选片的时间**：“哪一天的选片”一律指洛杉矶日期，用 `schedule.due_date()` 算，不要用本机日期或 UTC 日期。一条收藏算在哪天看 `scout_reviews.breakdown["run_date"]`。
+- **scout_reviews.breakdown 的结构**见 `app/scout/store.py` 开头：五项分数在 `scores` 里，另外记了来源、哪一轮、收藏时的分类。
+- **数据源没给的字段保持 None**，粗筛和分类都把 None 当“不知道”，不当作 0，也不猜。接供应商时照 `docs/data-vendors.md` 核对字段，缺的列出来告诉使用者。
+- **假模型的演示回答**：某个结构在占位值下走不出结果时（比如打分全 0），在业务模块里往 `app.llm.fake.DEFAULT_RESPONDERS` 登记一个，文字里标明“（假）”。
 - **静态文件**：模板里引用时带 `?v={{ static_version }}`，否则改了样式浏览器还会用缓存里的旧版本。
 - **操作台只监听 127.0.0.1**，没有登录。
 - 换技术栈、偏离 SPEC、或官方文档与 SPEC 不一致且影响设计时，先停下来问使用者。

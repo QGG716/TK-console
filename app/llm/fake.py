@@ -62,6 +62,11 @@ def placeholder_data(schema: type[BaseModel]) -> dict[str, Any]:
     }
 
 
+# 结构名 → 默认回答。占位值全是 0 和空列表，有些流程在这样的回答下走不出结果（比如打分全是 0 分，
+# 一条也收藏不了）。业务模块可以给自己的结构登记一个演示用的回答，没传 responder 时用它。
+DEFAULT_RESPONDERS: dict[str, Callable[[FakeCall], dict[str, Any]]] = {}
+
+
 @dataclass
 class FakeLLM(LLMClient):
     responder: Callable[[FakeCall], dict[str, Any] | BaseModel] | None = None
@@ -78,5 +83,10 @@ class FakeLLM(LLMClient):
     ) -> T:
         call = FakeCall(system=system, prompt=prompt, schema=schema, images=tuple(images), model=model)
         self.calls.append(call)
-        data = self.responder(call) if self.responder else placeholder_data(schema)
+        if self.responder:
+            data = self.responder(call)
+        elif schema.__name__ in DEFAULT_RESPONDERS:
+            data = DEFAULT_RESPONDERS[schema.__name__](call)
+        else:
+            data = placeholder_data(schema)
         return schema.model_validate(data)

@@ -1,11 +1,14 @@
-"""不联网的假数据源：一组固定的虚构视频和创作者，覆盖分类的各种情况。
+"""不联网的假数据源：虚构的视频和创作者。链接用 example.com，避免和真实视频混淆。
 
-链接用 example.com，避免和真实视频混淆。发布时间按“现在往前推几天”算，所以总在近 7 天内外各有几条。
+两部分：
+- 一组固定的 12 条，覆盖分类的各种情况；发布时间按“现在往前推几天”算，所以总在近 7 天内外各有几条。
+- 每天另外多出 6 条新的（按日期固定生成，同一天怎么取都一样），这样每天跑一轮都有新东西可收藏。
 """
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+import random
+from datetime import datetime, time, timedelta, timezone
 
 from .base import CreatorInfo, Ranking, VideoCandidate, VideoSource
 
@@ -32,8 +35,57 @@ _CREATORS = {
 }
 
 
+# 每天新出的那几条用的素材：(作者, 文案, 关联商品)
+_DAILY_POOL = [
+    ("pawsandplay", "my dog figured out the treat puzzle in 10 seconds", "Dog Treat Puzzle"),
+    ("whiskerdiaries", "she waits by the fountain every morning now", "Cat Water Fountain"),
+    ("corgicorner", "corgi vs the stairs, round 12", None),
+    ("ragdollrose", "he only sleeps in the box the bed came in", None),
+    ("labradorluna", "the lick mat bought me 20 quiet minutes", "Silicone Lick Mat"),
+    ("kittenkaos", "3am zoomies, a documentary", None),
+    ("bunnybarn", "first time on grass", None),
+    ("groomwithme", "this brush pulled out a whole second cat", "Self-Cleaning Pet Brush"),
+    ("seniordogclub", "his new ramp means couch privileges are back", "Folding Pet Ramp"),
+    ("hamsterhotel", "built her a two-story burrow", None),
+    ("doodledad", "slow feeder turned dinner into a 9 minute event", "Slow Feeder Bowl"),
+    ("tabbytales", "the look when the automatic feeder clicks", "Automatic Pet Feeder"),
+]
+_PER_DAY = 6
+
+
 def _url(handle: str, number: int) -> str:
     return f"https://example.com/@{handle}/video/{7390 + number}"
+
+
+def _daily_videos(now: datetime, days: int = 14) -> list[VideoCandidate]:
+    """近 days 天里每天新出的几条。同一天的内容只由日期决定。"""
+    videos = []
+    for back in range(days + 1):
+        day = (now - timedelta(days=back)).date()
+        rng = random.Random(day.toordinal())
+        for i, (handle, caption, product) in enumerate(rng.sample(_DAILY_POOL, _PER_DAY)):
+            posted = datetime.combine(day, time(hour=rng.randrange(0, 20), minute=rng.randrange(60)), timezone.utc)
+            if posted > now:
+                continue  # 今天还没“发布”
+            plays = int(10 ** rng.uniform(4.6, 6.4))
+            likes = int(plays * rng.uniform(0.02, 0.12))
+            videos.append(
+                VideoCandidate(
+                    url=f"https://example.com/@{handle}/video/{day:%Y%m%d}{i:02d}",
+                    author_handle=handle,
+                    caption=f"{caption} (ep. {day:%m%d})",  # 同一句文案每天都是新的一条，带上日期好区分
+                    language="en",
+                    duration=round(rng.uniform(9, 55), 1),
+                    posted_at=posted,
+                    plays=plays,
+                    likes=likes,
+                    comments=likes // 40,
+                    shares=likes // 12,
+                    linked_product=product,
+                    units_sold=int(10 ** rng.uniform(0, 3.4)) - 1 if product else None,
+                )
+            )
+    return videos
 
 
 class FakeSource(VideoSource):
@@ -41,6 +93,9 @@ class FakeSource(VideoSource):
         self._now = now or datetime.now(timezone.utc)
 
     def _all(self) -> list[VideoCandidate]:
+        return self._fixed() + _daily_videos(self._now)
+
+    def _fixed(self) -> list[VideoCandidate]:
         return [
             VideoCandidate(
                 url=_url(handle, number),

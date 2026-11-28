@@ -1,0 +1,213 @@
+{% extends "base.html" %}
+{% block title %}收藏夹{% endblock %}
+{% block head %}{% if busy %}{% include "partials/autorefresh.html" %}{% endif %}{% endblock %}
+{% block content %}
+<h1>收藏夹</h1>
+<p class="lead">{{ persona.name }} 每天 {{ persona.run_at }}（{{ persona.location }} 时间）看一遍美国区宠物类目近 {{ persona.candidate.days }} 天的销量榜和播放榜，把达到 {{ persona.min_score }} 分的收进来，每天最多 {{ persona.daily_favorites_max }} 条。</p>
+
+{% if error or notice %}
+<div class="flash">
+  {% if error %}<p class="alert" role="alert">{{ error }}</p>{% endif %}
+  {% if notice %}<p class="notice notice-ok" role="status">{{ notice }}</p>{% endif %}
+</div>
+{% endif %}
+{% if source_impl == "fake" %}
+<p class="notice">现在用的是假数据源：视频、作者和数据都是虚构的（链接指向 example.com）。数据供应商定下来之前，用它把流程走通。</p>
+{% elif source_impl == "manual" %}
+<p class="notice">现在用的是手动数据源：候选视频来自你放进 <code>data/inbox/</code> 的 <code>candidates*.csv</code>，没有表格就只能手动收藏。</p>
+{% endif %}
+{% if llm_is_fake %}
+<p class="notice">现在用的是假模型：分数是随手给的（每项 10–20 之间），理由是占位文字，不代表 {{ persona.name }} 的判断。</p>
+{% endif %}
+
+<section aria-labelledby="today-heading">
+  <div class="section-head">
+    <h2 id="today-heading">{{ persona.name }} 今天收藏了 {{ todays | length }} 条 <small>{{ today.month }} 月 {{ today.day }} 日 {{ persona.run_at }} 起的这一天（{{ persona.location }} 时间）</small></h2>
+    {% if not running %}
+    <form action="/favorites/run{{ '?' ~ query if query else '' }}" method="post"><button class="button button-quiet" type="submit">现在跑一次</button></form>
+    {% endif %}
+  </div>
+  {% if run %}
+  <div class="panel job-panel">{% with job=run, job_verb="选片" %}{% include "partials/job_status.html" %}{% endwith %}</div>
+  {% endif %}
+  {% if todays %}
+  <ol class="panel today-list">
+    {% for f in todays %}
+    <li>
+      <span class="score-chip">{{ f.review.score }}</span>
+      <span>
+        <a href="#v{{ f.video.id }}">{{ f.video.caption or f.video.url }}</a>
+        <span class="tag tag-{{ f.video.label }}">{{ labels.get(f.video.label, "未分类") }}</span>{% if f.video.hot %}<span class="tag tag-hot">爆</span>{% endif %}
+        <span class="why">{{ f.review.reason }}</span>
+      </span>
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <p class="empty">今天还没有收藏。下一次选片：{{ next_run.strftime("%m-%d %H:%M") }}（{{ persona.location }} 时间）。后台任务进程要开着才会按时跑。</p>
+  {% endif %}
+  {% if last_run and last_run.result %}
+  {% set r = last_run.result %}
+  <p class="hint">上一轮（{{ r.run_date }}）：两个榜单共 {{ r.candidates }} 条 → 粗筛后 {{ r.after_filter }} 条 → 够得上分类的 {{ r.classified }} 条 → 达到 {{ persona.min_score }} 分的 {{ r.passed }} 条 → 收藏 {{ r.favorited }} 条{% if r.passed > r.favorited %}（这一天最多收 {{ persona.daily_favorites_max }} 条，没排上的明天接着排）{% endif %}{% if r.paired %}，配上 {{ r.paired }} 个本地文件{% endif %}。</p>
+  {% endif %}
+</section>
+
+<section aria-labelledby="list-heading">
+  <div class="section-head">
+    <h2 id="list-heading">全部收藏 <small>{{ total }} 条{% if rejected_count %}，另有 {{ rejected_count }} 条被你移出{% endif %}</small></h2>
+  </div>
+  <form class="panel filters" action="/favorites" method="get">
+    <label>日期
+      <select name="day">
+        <option value="">全部</option>
+        {% for d in days %}
+        <option value="{{ d.isoformat() }}" {% if d.isoformat() == day %}selected{% endif %}>{{ d.isoformat() }}{{ "（今天）" if d == today else "" }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>分类
+      <select name="label">
+        <option value="">全部</option>
+        {% for value, name in labels.items() %}
+        <option value="{{ value }}" {% if value == label %}selected{% endif %}>{{ name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>范围
+      <select name="show">
+        <option value="">收藏中的</option>
+        <option value="rejected" {% if show == "rejected" %}selected{% endif %}>被我移出的</option>
+      </select>
+    </label>
+    <button class="button button-quiet" type="submit">筛选</button>
+    <span class="muted small">当前 {{ favorites | length }} 条</span>
+  </form>
+
+  {% for f in favorites %}
+  <article class="panel fav {{ 'fav-rejected' if f.rejected else '' }}" id="v{{ f.video.id }}">
+    <div class="fav-score">
+      {% if f.pending %}
+      <span class="score score-pending">…</span><span class="muted small">打分中</span>
+      {% else %}
+      <span class="score {{ 'score-high' if f.review.score >= persona.min_score else '' }}">{{ f.review.score }}</span><span class="muted small">/ 100</span>
+      {% endif %}
+    </div>
+    <div class="fav-body">
+      <header>
+        <h3>{% if f.video.url and f.video.url.startswith("http") %}<a href="{{ f.video.url }}" target="_blank" rel="noopener noreferrer">{{ f.video.caption or f.video.url }}</a>{% else %}{{ f.video.caption or "（没有文案）" }}{% endif %}</h3>
+        <span class="tag tag-{{ f.video.label }}">{{ labels.get(f.video.label, "未分类") }}</span>
+        {% if f.video.hot %}<span class="tag tag-hot" title="带货，同时达到爆款线">爆</span>{% endif %}
+        {% if f.manual %}<span class="tag">我手动收的</span>{% endif %}
+        {% if f.review.user_override %}<span class="tag tag-on">我改成：{{ label_names.get(f.review.user_override, f.review.user_override) }}</span>{% endif %}
+      </header>
+      <p class="fav-meta">
+        {% if f.video.author_handle %}@{{ f.video.author_handle }} · {% endif %}收藏于 {{ f.day.isoformat() }}{% if f.video.duration %} · {{ "%.0f"|format(f.video.duration) }} 秒{% endif %}
+        {% if f.metrics %}
+        · 播放 {{ f.metrics.plays | compact }} · 赞 {{ f.metrics.likes | compact }} · 评 {{ f.metrics.comments | compact }} · 转 {{ f.metrics.shares | compact }}{% if f.engagement is not none %} · 互动率 {{ "%.1f"|format(f.engagement * 100) }}%{% endif %}
+        {% if f.metrics.linked_product %}<br>商品：{{ f.metrics.linked_product }} · 关联销量 {{ f.metrics.units_sold | compact }}{% endif %}
+        {% else %}· 没有数据{% endif %}
+      </p>
+      {% if f.review.reason %}<p class="fav-reason">{{ f.review.reason }}</p>{% endif %}
+      {% if f.scores %}
+      <ul class="breakdown">
+        {% for name, text in taste.items() %}
+        <li title="{{ text }}"><span class="muted">{{ name }}</span> <strong>{{ f.scores.get(name, "—") }}</strong></li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+      <footer class="fav-actions">
+        <form action="/favorites/{{ f.video.id }}/label{{ '?' ~ query if query else '' }}" method="post">
+          <label class="inline">改分类
+            <select name="label">
+              {% for value, name in labels.items() %}
+              <option value="{{ value }}" {% if not f.rejected and value == f.video.label %}selected{% endif %}>{{ name }}</option>
+              {% endfor %}
+              <option value="rejected" {% if f.rejected %}selected{% endif %}>不该收藏</option>
+            </select>
+          </label>
+          <button class="button button-quiet" type="submit">保存</button>
+        </form>
+        {% if f.storyboard_version %}
+        <a class="button button-quiet" href="/storyboards/{{ f.video.id }}">看分镜（第 {{ f.storyboard_version }} 版）</a>
+        {% elif f.video.local_path %}
+        <form action="/favorites/{{ f.video.id }}/storyboard" method="post"><button class="button button-quiet" type="submit">拆解</button></form>
+        {% else %}
+        <button class="button button-quiet" type="button" disabled title="先把视频文件放进 data/inbox/ 并配对">拆解（还没有本地文件）</button>
+        {% endif %}
+        {% if f.in_creators %}
+        <span class="muted small">作者已在达人库</span>
+        {% elif f.video.author_handle %}
+        <form action="/favorites/{{ f.video.id }}/creator{{ '?' ~ query if query else '' }}" method="post"><button class="button button-quiet" type="submit">加入达人库</button></form>
+        {% endif %}
+      </footer>
+    </div>
+  </article>
+  {% else %}
+  <p class="empty">{% if total %}这个筛选条件下没有收藏。{% else %}收藏夹还是空的。等 {{ persona.name }} 到点选片，或者点上面的“现在跑一次”，也可以在下面手动收藏。{% endif %}</p>
+  {% endfor %}
+</section>
+
+<section id="add" aria-labelledby="add-heading">
+  <h2 id="add-heading">手动收藏一条</h2>
+  <form class="panel import-form" action="/favorites/add" method="post" enctype="multipart/form-data">
+    <label class="grow">视频链接
+      <input type="url" name="url" value="{{ add_url }}" placeholder="https://www.tiktok.com/@账号/video/…">
+    </label>
+    <label>或视频文件
+      <input type="file" name="file" accept="{{ accept }},video/mp4,video/quicktime">
+    </label>
+    <label>分类
+      <select name="label">
+        <option value="">按数据自动分</option>
+        {% for value, name in labels.items() %}
+        <option value="{{ value }}">{{ name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="grow">备注 <span class="muted">（可不填）</span>
+      <input type="text" name="caption" maxlength="200">
+    </label>
+    <button class="button" type="submit">收藏</button>
+  </form>
+  <p class="hint">链接和文件给一样就行，都给更好。手动收的不看 {{ persona.min_score }} 分的门槛，照样会打分。数据源查不到这条链接时没法自动分类，要自己选。</p>
+</section>
+
+<section id="inbox" aria-labelledby="inbox-heading">
+  <div class="section-head">
+    <h2 id="inbox-heading">本地文件 <small>{{ waiting | length }} 条收藏还没有文件，inbox 里有 {{ inbox | length }} 个文件</small></h2>
+    {% if inbox %}
+    <form action="/favorites/inbox/auto" method="post"><button class="button button-quiet" type="submit">按文件名自动配对</button></form>
+    {% endif %}
+  </div>
+  {% if inbox %}
+  <table>
+    <thead><tr><th>inbox 里的文件</th><th>配给哪条收藏</th><th></th></tr></thead>
+    <tbody>
+      {% for item in inbox %}
+      <tr>
+        <td>{{ item.file.name }}</td>
+        <td colspan="2">
+          {% if waiting %}
+          <form class="toolbar" action="/favorites/inbox/pair" method="post">
+            <input type="hidden" name="file" value="{{ item.file.name }}">
+            <select name="video_id" aria-label="配给哪条收藏">
+              {% for video in waiting %}
+              <option value="{{ video.id }}" {% if item.guess and item.guess.id == video.id %}selected{% endif %}>{{ (video.caption or video.url)[:60] }}{% if video.author_handle %}（@{{ video.author_handle }}）{% endif %}</option>
+              {% endfor %}
+            </select>
+            <button class="button button-quiet" type="submit">配对</button>
+            {% if item.guess %}<span class="muted small">文件名里的编号对得上这一条</span>{% endif %}
+          </form>
+          {% else %}
+          <span class="muted">没有等文件的收藏</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="hint">收藏先只记链接和数据。要拆解哪条，就把它的视频文件放进 <code>data/inbox/</code>，回到这里配对。文件名里带着视频链接里那串编号的，可以自动配上。</p>
+  {% endif %}
+</section>
+{% endblock %}

@@ -31,10 +31,11 @@ def test_config_selects_fake_implementations(config):
 def test_unimplemented_real_adapter_says_which_milestone(root):
     path = root / "config/settings.yaml"
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    data["adapters"]["sources"] = "manual"
+    data["adapters"]["tiktok"] = "official"
     path.write_text(yaml.safe_dump(data, allow_unicode=True), encoding="utf-8")
-    with pytest.raises(NotImplementedError, match="M3"):
-        get_source(load_config(root=root))
+    (root / ".env").write_text("TIKTOK_CLIENT_KEY=test-key\nTIKTOK_CLIENT_SECRET=test-secret\n", encoding="utf-8")
+    with pytest.raises(NotImplementedError, match="M4"):
+        get_tiktok(load_config(root=root))
 
 
 # ── llm ──

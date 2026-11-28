@@ -40,7 +40,14 @@ def import_video(
     session.commit()
     session.refresh(video)
 
-    relative = Path("library") / label / video_code(video.id)
+    place_source(session, config, video, file, suffix)
+    job = jobs.enqueue(session, "storyboard", {"video_id": video.id})
+    return video, job
+
+
+def place_source(session: Session, config: AppConfig, video: Video, file: Path, suffix: str) -> Video:
+    """把视频文件移进这条视频在库里的目录（library/<分类>/v_编号/source.后缀），并记下目录。"""
+    relative = Path("library") / (video.label or LABEL_VIRAL) / video_code(video.id)
     directory = config.data_dir / relative
     directory.mkdir(parents=True, exist_ok=True)
     shutil.move(str(file), directory / f"source{suffix}")
@@ -49,6 +56,4 @@ def import_video(
     session.add(video)
     session.commit()
     session.refresh(video)
-
-    job = jobs.enqueue(session, "storyboard", {"video_id": video.id})
-    return video, job
+    return video

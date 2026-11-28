@@ -314,3 +314,41 @@ audio { height: 32px; max-width: 100%; }
 /* 操作结果的提示：页面跳到下面的区块时也留在视线里 */
 .flash { position: sticky; top: 8px; z-index: 5; }
 .flash > p { box-shadow: 0 2px 10px rgb(0 0 0 / 0.12); }
+
+/* ── 收藏夹 ── */
+
+.today-list { list-style: none; margin: 0; padding: 4px 16px; }
+.today-list li { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.today-list li:first-child { border-top: 0; }
+.today-list a { color: var(--text); font-weight: 600; text-decoration: none; }
+.today-list a:hover { color: var(--accent); }
+.why { display: block; color: var(--muted); }
+.score-chip { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--accent); text-align: right; }
+
+.filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px; }
+.filters select { min-width: 120px; }
+
+.fav { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 16px; margin-top: 12px; scroll-margin-top: 12px; }
+.fav-rejected { opacity: 0.65; }
+.fav-score { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.score { font-size: 30px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--muted); }
+.score-high { color: var(--accent); }
+.fav-body > header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.fav-body h3 { margin-right: 4px; }
+.fav-body h3 a { color: var(--text); }
+.fav-meta { margin: 6px 0 0; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.fav-reason { margin: 10px 0 0; padding: 8px 12px; border-left: 3px solid var(--accent); background: var(--bg); border-radius: 0 6px 6px 0; }
+.breakdown { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 10px 0 0; padding: 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+.fav-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.fav-actions form { display: flex; align-items: center; gap: 8px; }
+label.inline { flex-direction: row; align-items: center; gap: 6px; }
+label.inline select { width: auto; }
+.tag-commerce { color: var(--done); border-color: currentColor; }
+.tag-viral { color: var(--running); border-color: currentColor; }
+.tag-hot { color: var(--failed); border-color: currentColor; font-weight: 700; }
+input[type="url"] { font: inherit; font-size: 14px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; width: 100%; }
+
+@media (max-width: 640px) {
+  .fav { grid-template-columns: 1fr; }
+  .fav-score { flex-direction: row; align-items: baseline; }
+}

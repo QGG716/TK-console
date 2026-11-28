@@ -18,8 +18,10 @@ from sqlmodel import Session, select
 from app import jobs
 from app.config import REQUIRED_SECRETS, AppConfig, load_config
 from app.db import init_db, make_engine
-from app.db.models import JOB_DONE, JOB_FAILED, JOB_QUEUED, JOB_RUNNING, Job
-from app.web import remake, storyboards
+from app.db.models import JOB_DONE, JOB_FAILED, JOB_QUEUED, JOB_RUNNING, Job, utcnow
+from app.scout import schedule
+from app.scout import store as scout_store
+from app.web import favorites, remake, storyboards
 
 WEB_DIR = Path(__file__).resolve().parent
 
@@ -35,7 +37,6 @@ NAV = [
 
 # 还没做出来的页面：(路径, 名称, 页面上的一句说明, 在哪个里程碑做出来)
 PAGES = [
-    ("favorites", "收藏夹", "mmu 每天挑出的爆款和带货视频，以及她收藏每一条的理由。", "M3"),
     ("publish", "发布队列", "审过的成片在这里排期、发布、回写状态。", "M4"),
     ("creators", "达人库", "看中的创作者在这里建档、选渠道、确认后发起建连。", "M5"),
 ]
@@ -65,6 +66,16 @@ def _localtime(value: datetime | None) -> str:
     return value.astimezone().strftime("%m-%d %H:%M:%S")
 
 
+def _compact(value: int | float | None) -> str:
+    """大数字的简写：1234567 → 1.2M，85000 → 85K。没有数据显示“—”。"""
+    if value is None:
+        return "—"
+    for limit, unit in ((1_000_000, "M"), (1_000, "K")):
+        if abs(value) >= limit:
+            return f"{value / limit:.1f}".rstrip("0").rstrip(".") + unit
+    return str(int(value))
+
+
 def create_app(config: AppConfig | None = None) -> FastAPI:
     config = config or load_config()
     config.ensure_dirs()
@@ -82,6 +93,7 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
 
     templates = Jinja2Templates(directory=WEB_DIR / "templates")
     templates.env.filters["localtime"] = _localtime
+    templates.env.filters["compact"] = _compact
     templates.env.globals.update(
         nav_pages=NAV,
         job_status_labels=JOB_STATUS_LABELS,
@@ -90,6 +102,7 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
     )
 
     app.state.templates = templates
+    app.include_router(favorites.router)
     app.include_router(storyboards.router)
     app.include_router(remake.router)
 
@@ -103,7 +116,16 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
 
     @app.get("/", response_class=HTMLResponse)
     def home(request: Request, session: Session = Depends(get_session)):
-        return templates.TemplateResponse(request, "home.html", {"active": "/", **jobs_context(session)})
+        persona = config.persona
+        now = utcnow()
+        today = schedule.due_date(now, persona)
+        todays = [
+            f
+            for f in scout_store.list_favorites(session, persona)
+            if f.day == today and not f.manual and not f.rejected
+        ]
+        scout = {"persona": persona, "count": len(todays), "top": todays[:3], "next_run": schedule.next_run(now, persona)}
+        return templates.TemplateResponse(request, "home.html", {"active": "/", "scout": scout, **jobs_context(session)})
 
     @app.get("/partials/jobs", response_class=HTMLResponse)
     def jobs_partial(request: Request, session: Session = Depends(get_session)):

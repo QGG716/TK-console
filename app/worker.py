@@ -21,11 +21,13 @@ from sqlmodel import Session, select
 
 import app.remake.ingest  # noqa: F401  导入后 asset_ingest 任务才登记
 import app.remake.pipeline  # noqa: F401  remake 任务
+import app.scout.pipeline  # noqa: F401  scout_run、scout_score 任务
 import app.storyboard.pipeline  # noqa: F401  storyboard 任务
 from app import jobs
 from app.config import AppConfig, ConfigError, load_config
 from app.db import init_db, make_engine
 from app.db.models import JOB_DONE, JOB_FAILED, JOB_QUEUED, JOB_RUNNING, Job, utcnow
+from app.scout import schedule
 
 log = logging.getLogger("worker")
 
@@ -131,10 +133,19 @@ def main() -> None:
         log.info("接管了 %s 条上次没跑完的任务", recovered)
     log.info("worker 已启动，已登记的任务类型：%s", ", ".join(sorted(jobs.HANDLERS)))
 
+    # 每日选片：错过的那次先补上，再按洛杉矶时间定时
+    schedule.catch_up(engine, config)
+    scheduler = schedule.start_scheduler(engine, config)
+    upcoming = schedule.next_run(utcnow(), config.persona)
+    log.info("下一次选片：%s（%s）", upcoming.strftime("%Y-%m-%d %H:%M"), config.persona.timezone)
+
     poll = config.settings.worker.poll_seconds
-    while not stopping:
-        if not run_once(engine, config):
-            time.sleep(poll)
+    try:
+        while not stopping:
+            if not run_once(engine, config):
+                time.sleep(poll)
+    finally:
+        scheduler.shutdown(wait=False)
     log.info("worker 已停止")
 
 

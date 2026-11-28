@@ -1,0 +1,6 @@
+{# 有任务在跑时每 3 秒刷新一次；一旦开始填表单（改文案、选文件、写意见）就停，免得没保存的内容被刷掉 #}
+<script data-autorefresh>
+  let editing = false;
+  document.addEventListener("input", () => { editing = true; });
+  setInterval(() => { if (!editing) location.reload(); }, 3000);
+</script>
