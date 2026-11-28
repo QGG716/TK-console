@@ -50,6 +50,13 @@ class LLMSettings(_Strict):
     batch_model: str = Field(min_length=1)
 
 
+class StoryboardSettings(_Strict):
+    scene_threshold: float = Field(gt=0)
+    min_shot_sec: float = Field(ge=0)
+    whisper_model: str = Field(min_length=1)
+    whisper_device: Literal["cpu", "cuda"]
+
+
 class RemakeSettings(_Strict):
     ai_max_ratio: float = Field(ge=0, le=1)
     gap_max_ratio: float = Field(ge=0, le=1)
@@ -96,6 +103,7 @@ class AdapterSettings(_Strict):
 class Settings(_Strict):
     download: DownloadSettings
     llm: LLMSettings
+    storyboard: StoryboardSettings
     remake: RemakeSettings
     publish: PublishSettings
     outreach: OutreachSettings

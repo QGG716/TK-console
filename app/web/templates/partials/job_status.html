@@ -1,0 +1,13 @@
+{# 需要上下文里有 row.job 或 job #}
+{% set j = row.job if row is defined and row else job %}
+{% if j.status == "failed" %}
+  <span class="pill pill-failed">拆解失败</span>
+  <div class="error">{{ (j.error or "").split("\n")[0] }}</div>
+{% elif j.status == "running" %}
+  <span class="pill pill-running">拆解中 {{ (j.progress * 100) | round | int }}%</span>
+  <div class="muted small">{{ (j.result or {}).get("stage", "") }}</div>
+  <progress max="1" value="{{ j.progress }}">{{ (j.progress * 100) | round | int }}%</progress>
+{% else %}
+  <span class="pill pill-queued">排队中</span>
+  {% if j.attempts %}<div class="muted small">第 {{ j.attempts }} 次没成功，等待重试</div>{% endif %}
+{% endif %}

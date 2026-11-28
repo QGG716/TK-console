@@ -19,13 +19,23 @@ from app import jobs
 from app.config import REQUIRED_SECRETS, AppConfig, load_config
 from app.db import init_db, make_engine
 from app.db.models import JOB_DONE, JOB_FAILED, JOB_QUEUED, JOB_RUNNING, Job
+from app.web import storyboards
 
 WEB_DIR = Path(__file__).resolve().parent
 
-# 六个页面：(路径, 名称, 现在页面上的一句说明, 在哪个里程碑做出来)
+# 导航顺序
+NAV = [
+    ("/favorites", "收藏夹"),
+    ("/storyboards", "分镜"),
+    ("/remake", "翻拍工作台"),
+    ("/publish", "发布队列"),
+    ("/creators", "达人库"),
+    ("/settings", "设置"),
+]
+
+# 还没做出来的页面：(路径, 名称, 页面上的一句说明, 在哪个里程碑做出来)
 PAGES = [
     ("favorites", "收藏夹", "mmu 每天挑出的爆款和带货视频，以及她收藏每一条的理由。", "M3"),
-    ("storyboards", "分镜", "把选中的视频拆成镜头：几个镜头、每个几秒、内容是什么。", "M1"),
     ("remake", "翻拍工作台", "上传实拍素材，按分镜剪成新视频，并排审片。", "M2"),
     ("publish", "发布队列", "审过的成片在这里排期、发布、回写状态。", "M4"),
     ("creators", "达人库", "看中的创作者在这里建档、选渠道、确认后发起建连。", "M5"),
@@ -66,13 +76,18 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
     app.state.config = config
     app.state.engine = engine
     app.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")
+    # 只开放参考视频库（关键帧、代理文件）；数据库和其他数据目录不对外
+    app.mount("/media/library", StaticFiles(directory=config.data_dir / "library"), name="library")
 
     templates = Jinja2Templates(directory=WEB_DIR / "templates")
     templates.env.filters["localtime"] = _localtime
     templates.env.globals.update(
-        nav_pages=[(f"/{slug}", name) for slug, name, _, _ in PAGES] + [("/settings", "设置")],
+        nav_pages=NAV,
         job_status_labels=JOB_STATUS_LABELS,
     )
+
+    app.state.templates = templates
+    app.include_router(storyboards.router)
 
     def get_session() -> Iterator[Session]:
         with Session(engine) as session:

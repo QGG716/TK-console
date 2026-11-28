@@ -1,0 +1,37 @@
+<div id="storyboard-list" {% if busy %}hx-get="/partials/storyboards" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
+{% if rows %}
+<table class="video-table">
+  <thead>
+    <tr><th></th><th>视频</th><th>分类</th><th>时长</th><th>镜头</th><th>版本</th><th>状态</th></tr>
+  </thead>
+  <tbody>
+    {% for row in rows %}
+    <tr>
+      <td class="thumb-cell">
+        {% if row.thumb %}<img class="thumb" src="{{ row.thumb }}" alt="" loading="lazy">{% else %}<span class="thumb thumb-empty"></span>{% endif %}
+      </td>
+      <td>
+        <a href="/storyboards/{{ row.video.id }}">{{ row.video.caption or row.code }}</a>
+        <div class="muted small">{{ row.code }}</div>
+      </td>
+      <td>{{ row.label }}</td>
+      <td>{% if row.video.duration %}{{ "%.1f"|format(row.video.duration) }} 秒{% endif %}</td>
+      <td>{% if row.doc %}{{ row.doc.shot_count }}{% else %}<span class="muted">—</span>{% endif %}</td>
+      <td>{% if row.version %}第 {{ row.version }} 版{% else %}<span class="muted">—</span>{% endif %}</td>
+      <td>
+        {% if row.job %}
+          {% include "partials/job_status.html" %}
+        {% elif row.doc %}
+          <span class="pill pill-done">已拆解</span>
+        {% else %}
+          <span class="muted">未拆解</span>
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="empty">还没有导入视频。</p>
+{% endif %}
+</div>

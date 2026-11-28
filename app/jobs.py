@@ -25,11 +25,14 @@ class JobContext:
     engine: Engine
     config: AppConfig
 
-    def set_progress(self, fraction: float) -> None:
+    def set_progress(self, fraction: float, stage: str | None = None) -> None:
+        """写回进度（0–1）。stage 是给人看的当前步骤，执行期间暂存在 result 里。"""
         with Session(self.engine) as session:
             job = session.get(Job, self.job_id)
             if job is not None:
                 job.progress = max(0.0, min(1.0, fraction))
+                if stage is not None:
+                    job.result = {"stage": stage}
                 job.updated_at = utcnow()
                 session.add(job)
                 session.commit()

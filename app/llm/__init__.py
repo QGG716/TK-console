@@ -15,4 +15,9 @@ def get_llm(config: AppConfig) -> LLMClient:
         from .fake import FakeLLM
 
         return FakeLLM()
-    raise NotImplementedError(f"adapters.llm: {impl} 要到 M1 才实现，现在请用 fake")
+    if impl == "anthropic":
+        from .anthropic_client import AnthropicLLM
+
+        key = config.secrets.anthropic_api_key  # 配置校验已保证填了
+        return AnthropicLLM(api_key=key.get_secret_value(), default_model=config.settings.llm.model)
+    raise NotImplementedError(f"adapters.llm: {impl} 还没有实现")

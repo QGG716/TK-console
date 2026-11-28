@@ -18,6 +18,8 @@ def test_loads_shipped_config(config, root):
     s = config.settings
     assert s.download.mode == "manual"
     assert s.llm.model == "claude-sonnet-5-5"
+    assert (s.storyboard.scene_threshold, s.storyboard.min_shot_sec) == (27, 0.3)
+    assert (s.storyboard.whisper_model, s.storyboard.whisper_device) == ("small", "cpu")
     assert s.remake.ai_max_ratio == 0.2
     assert s.remake.gap_max_ratio == 0.3
     assert s.publish.daily_limit == 2

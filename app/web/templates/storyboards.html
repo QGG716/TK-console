@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}分镜{% endblock %}
+{% block content %}
+<h1>分镜</h1>
+<p class="lead">把参考视频拆成镜头：几个镜头、每个几秒、内容是什么。拆好后可以合并、拆分、改描述，再导出给拍摄的人。</p>
+
+{% if llm_is_fake %}
+<p class="notice">现在用的是假模型：镜头的切分、时间、关键帧、口播都是真的，但画面描述是占位文字。在 <code>.env</code> 填好 <code>ANTHROPIC_API_KEY</code> 并把 <code>config/settings.yaml</code> 的 <code>adapters.llm</code> 改成 <code>anthropic</code> 后，可以对已导入的视频点“重新拆解”。</p>
+{% endif %}
+
+<section aria-labelledby="import-heading">
+  <h2 id="import-heading">导入一条视频</h2>
+  {% if error %}<p class="alert" role="alert">{{ error }}</p>{% endif %}
+  <form class="panel import-form" action="/storyboards/import" method="post" enctype="multipart/form-data">
+    <label>视频文件
+      <input type="file" name="file" accept="{{ accept }},video/mp4,video/quicktime" required>
+    </label>
+    <label>分类
+      <select name="label" required>
+        {% for value, name in labels.items() %}
+        <option value="{{ value }}">{{ name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="grow">备注 <span class="muted">（可不填，默认用文件名）</span>
+      <input type="text" name="caption" maxlength="200">
+    </label>
+    <button class="button" type="submit">导入并拆解</button>
+  </form>
+</section>
+
+<section aria-labelledby="list-heading">
+  <h2 id="list-heading">已导入的视频</h2>
+  {% include "partials/storyboard_list.html" %}
+</section>
+{% endblock %}

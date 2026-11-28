@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% block title %}{{ video.caption or code }} · 分镜{% endblock %}
+{% block head %}{% if busy %}<meta http-equiv="refresh" content="3">{% endif %}{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="/storyboards">分镜</a> / {{ code }}</p>
+<h1>{{ video.caption or code }}</h1>
+<p class="lead">{{ label }}{% if video.duration %} · {{ "%.1f"|format(video.duration) }} 秒{% endif %}</p>
+
+{% if error %}<p class="alert" role="alert">{{ error }}</p>{% endif %}
+{% if saved %}<p class="notice notice-ok" role="status">已保存为第 {{ saved }} 版。</p>{% endif %}
+
+{% if job %}
+<div class="panel job-panel">{% include "partials/job_status.html" %}</div>
+{% endif %}
+
+{% if not doc %}
+  {% if not job %}<p class="empty">这条视频还没有分镜。</p>{% endif %}
+  {% if not busy %}
+  <form action="/storyboards/{{ video.id }}/rerun" method="post"><button class="button" type="submit">重新拆解</button></form>
+  {% endif %}
+{% else %}
+
+<div class="overview">
+  <div>
+    <dl class="counts counts-3">
+      <div class="count"><dt>镜头数</dt><dd>{{ doc.shot_count }}</dd></div>
+      <div class="count"><dt>总时长</dt><dd>{{ "%.1f"|format(doc.duration) }}<small> 秒</small></dd></div>
+      <div class="count"><dt>平均镜头时长</dt><dd>{{ "%.1f"|format(doc.average_shot_duration) }}<small> 秒</small></dd></div>
+    </dl>
+
+    <div class="toolbar">
+      <span class="versions">
+        版本：
+        {% for sb in versions %}
+        <a href="/storyboards/{{ video.id }}?v={{ sb.version }}" {% if sb.version == shown_version %}aria-current="true"{% endif %}
+           title="{{ '我改过的' if sb.edited_by_user else '模型拆的' }}">{{ sb.version }}{{ "✎" if sb.edited_by_user else "" }}</a>
+        {% endfor %}
+      </span>
+      <a class="button button-quiet" href="/storyboards/{{ video.id }}/export.md?v={{ shown_version }}">导出 Markdown（第 {{ shown_version }} 版）</a>
+      {% if not busy %}
+      <form action="/storyboards/{{ video.id }}/rerun" method="post"
+            onsubmit="return confirm('重新拆解会让模型再做一遍，结果存成新版本，已有的版本都保留。继续吗？')">
+        <button class="button button-quiet" type="submit">重新拆解</button>
+      </form>
+      {% endif %}
+    </div>
+
+    {% if is_draft %}
+    <p class="notice">有还没保存的合并或拆分。点页面底部的“保存为新版本”才会生效。</p>
+    {% elif shown_version != latest_version %}
+    <p class="notice">你在看第 {{ shown_version }} 版，最新的是第 {{ latest_version }} 版。在这里保存会基于第 {{ shown_version }} 版生成新版本。</p>
+    {% endif %}
+    {% if llm_is_fake %}
+    <p class="notice">带“（假）”的描述是假模型的占位文字。</p>
+    {% endif %}
+  </div>
+  {% if has_proxy %}
+  <video class="player" src="{{ media }}/proxy.mp4" controls preload="metadata"></video>
+  {% endif %}
+</div>
+
+<form id="storyboard-form" action="/storyboards/{{ video.id }}/edit" method="post"
+      onkeydown="return event.key !== 'Enter' || event.target.tagName === 'TEXTAREA' || event.target.tagName === 'BUTTON'">
+  <input type="hidden" name="shot_count" value="{{ doc.shot_count }}">
+  <input type="hidden" name="base_version" value="{{ shown_version }}">
+
+  <section class="panel structure">
+    <h2>整体结构</h2>
+    <div class="fields">
+      <label>钩子类型 <input type="text" name="hook_type" value="{{ doc.structure.hook_type }}"></label>
+      <label>段落
+        <output class="segments">{% for seg in doc.structure.segments %}<span class="role role-{{ seg }}">{{ seg }}</span>{% else %}<span class="muted">保存时按各镜头的“作用”自动生成</span>{% endfor %}</output>
+      </label>
+      <label class="wide">节奏 <input type="text" name="pacing" value="{{ doc.structure.pacing }}"></label>
+      <label class="wide">结构摘要 <textarea name="summary" rows="2">{{ doc.structure.summary }}</textarea></label>
+    </div>
+  </section>
+
+  <h2 class="shots-heading">镜头</h2>
+  {% for shot in doc.shots %}
+  <article class="panel shot" id="shot-{{ shot.index }}">
+    <div class="shot-frames">
+      {% for frame in shot.frames %}
+      <img src="{{ media }}/frames/{{ frame }}" alt="镜头 {{ shot.index }} 的{{ ['首帧', '中间帧', '尾帧'][loop.index0] if loop.index0 < 3 else '画面' }}" loading="lazy">
+      {% endfor %}
+    </div>
+    <div class="shot-body">
+      <header>
+        <h3>镜头 {{ shot.index }}</h3>
+        <span class="time">{{ "%.2f"|format(shot.start) }}–{{ "%.2f"|format(shot.end) }} 秒 · {{ "%.2f"|format(shot.duration) }} 秒</span>
+        <span class="role role-{{ shot.role }}">{{ shot.role }}</span>
+      </header>
+      <div class="fields">
+        <label>景别
+          <select name="s{{ shot.index }}.shot_size">
+            {% for size in shot_sizes %}<option {% if size == shot.shot_size %}selected{% endif %}>{{ size }}</option>{% endfor %}
+          </select>
+        </label>
+        <label>运镜 <input type="text" name="s{{ shot.index }}.camera" value="{{ shot.camera }}"></label>
+        <label>作用
+          <select name="s{{ shot.index }}.role">
+            {% for role in roles %}<option {% if role == shot.role %}selected{% endif %}>{{ role }}</option>{% endfor %}
+          </select>
+        </label>
+        <label class="check"><input type="checkbox" name="s{{ shot.index }}.product_visible" {% if shot.product_visible %}checked{% endif %}> 产品出镜</label>
+        <label class="wide">主体与动作 <textarea name="s{{ shot.index }}.subject_action" rows="2">{{ shot.subject_action }}</textarea></label>
+        <label class="wide">画面文字 <input type="text" name="s{{ shot.index }}.on_screen_text" value="{{ shot.on_screen_text }}"></label>
+        <label class="wide">口播或对白 <textarea name="s{{ shot.index }}.speech" rows="2">{{ shot.speech }}</textarea></label>
+        <label>音乐与音效 <input type="text" name="s{{ shot.index }}.audio" value="{{ shot.audio }}"></label>
+        <label class="wide">翻拍要点 <textarea name="s{{ shot.index }}.remake_note" rows="2">{{ shot.remake_note }}</textarea></label>
+      </div>
+      <footer class="shot-actions">
+        {% if not loop.last %}
+        <button class="button button-quiet" name="action" value="merge:{{ shot.index }}">与下一镜合并</button>
+        {% endif %}
+        {% if shot.duration >= 0.2 %}
+        <span class="split">
+          <label>在第
+            <input type="number" name="s{{ shot.index }}.split_at" step="0.01"
+                   min="{{ '%.2f'|format(shot.start + 0.1) }}" max="{{ '%.2f'|format(shot.end - 0.1) }}"
+                   placeholder="{{ '%.2f'|format((shot.start + shot.end) / 2) }}">
+            秒
+          </label>
+          <button class="button button-quiet" name="action" value="split:{{ shot.index }}">拆成两镜</button>
+        </span>
+        {% endif %}
+      </footer>
+    </div>
+  </article>
+  {% endfor %}
+
+  <div class="savebar">
+    <button class="button" name="action" value="save">保存为新版本</button>
+    {% if is_draft %}
+    <button class="button button-quiet" name="action" value="discard" formnovalidate
+            onclick="return confirm('放弃还没保存的合并和拆分？')">放弃未保存的修改</button>
+    {% endif %}
+    <span class="muted small">保存后是第 {{ (latest_version or 0) + 1 }} 版，之前的版本都保留。</span>
+  </div>
+</form>
+{% endif %}
+{% endblock %}

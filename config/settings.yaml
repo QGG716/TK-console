@@ -7,6 +7,12 @@ llm:
   model: claude-sonnet-5-5        # 拆解、规划、文案、质检
   batch_model: claude-haiku-5-5   # 批量打分
 
+storyboard:
+  scene_threshold: 27       # 切镜头的灵敏度：越小越容易切，漏切就调小，误切就调大
+  min_shot_sec: 0.3         # 短于它的碎片并入相邻镜头
+  whisper_model: small      # 转写模型：tiny / base / small / medium / large-v3，越大越准也越慢
+  whisper_device: cpu       # cpu / cuda（cuda 需要另装 NVIDIA 的 cuDNN 和 cuBLAS）
+
 remake:
   ai_max_ratio: 0.2         # AI 镜头占成片总时长的上限
   gap_max_ratio: 0.3        # 缺口镜头占比超过它就不出片，先补拍
@@ -28,7 +34,7 @@ worker:
 
 # 各适配层用哪个实现。fake 是不联网的假实现，测试和演示都用它。
 adapters:
-  llm: fake                 # fake / anthropic（M1）
+  llm: fake                 # fake / anthropic（需要 .env 里的 ANTHROPIC_API_KEY）
   sources: fake             # fake / manual（M3）
   tiktok: fake              # fake / official（M4）
   gen: fake                 # fake（真实供应商未定）
